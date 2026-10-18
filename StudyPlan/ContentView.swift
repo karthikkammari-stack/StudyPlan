@@ -16,22 +16,11 @@ import ImageIO
 
 // MARK: - Appearance and formatting
 
+// Older screens read these names; they map onto the One Thing palette in StudyDesign.swift.
 enum Brand {
-    static let accent = Color(uiColor: UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(red: 1, green: 0.62, blue: 0.40, alpha: 1) : UIColor(red: 0.78, green: 0.23, blue: 0.06, alpha: 1)
-    })
-    static let background = Color(uiColor: UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(red: 0.10, green: 0.09, blue: 0.13, alpha: 1) : UIColor(red: 1, green: 0.94, blue: 0.92, alpha: 1)
-    })
-    static let surface = Color(uiColor: UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(red: 0.16, green: 0.15, blue: 0.19, alpha: 1) : .white
-    })
-    static let coral = Color(red: 0.82, green: 0.24, blue: 0.06)
-    static let lavender = Color(red: 0.78, green: 0.72, blue: 0.97)
-    static let ink = Color(red: 0.06, green: 0.06, blue: 0.08)
-    static let gradient = LinearGradient(
-        colors: [Color(red: 0.24, green: 0.17, blue: 0.20), ink], startPoint: .topLeading, endPoint: .bottomTrailing
-    )
+    static let accent = Palette.accent
+    static let background = Palette.canvas
+    static let surface = Palette.raised
 }
 
 enum ClassColor: String, Codable, CaseIterable {
@@ -99,146 +88,29 @@ func clockDate(_ minute: Int, on day: Date) -> Date {
     ) ?? day
 }
 
-struct BrandBanner: View {
-    let title: String
-    let subtitle: String
-    var body: some View {
-        StudyScreenIntro(icon: "book.closed", title: title, detail: subtitle).padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading).background(Brand.surface, in: RoundedRectangle(cornerRadius: 22))
-    }
-}
-
 struct ClassColorChooser: View {
     @Binding var selection: ClassColor
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 120))], spacing: 10) {
-            ForEach(ClassColor.allCases, id: \.self) { option in
-                Button { selection = option } label: {
-                    HStack(spacing: 8) {
-                        Circle().fill(option.color).frame(width: 14, height: 14)
-                        Text(option.name).foregroundStyle(.primary).font(.subheadline)
-                        Spacer(minLength: 0)
-                        if selection == option {
-                            Image(systemName: "checkmark").foregroundStyle(option.color).font(.caption.bold())
-                        }
+        VStack(alignment: .leading, spacing: 10) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 8), spacing: 6) {
+                ForEach(ClassColor.allCases, id: \.self) { option in
+                    let selected = selection == option
+                    Button { selection = option } label: {
+                        Circle().fill(option.color)
+                            .frame(width: 28, height: 28)
+                            .padding(4)
+                            .overlay(Circle().strokeBorder(selected ? Palette.text : .clear, lineWidth: 2))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Circle())
                     }
-                    .padding(10).frame(minHeight: 44)
-                    .background(option.color.opacity(selection == option ? 0.16 : 0.05), in: RoundedRectangle(cornerRadius: 12))
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(option.name)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
-                .buttonStyle(.plain)
-                .accessibilityValue(selection == option ? "Selected" : "")
             }
-        }.padding(.vertical, 6)
-    }
-}
-
-// MARK: - Reusable typed / wheel duration input
-
-struct StudyDurationInput: View {
-    let title: String
-    @Binding var minutes: Int
-    var maximumMinutes = 1440
-
-    @State private var useWheels = false
-    @State private var typedMinutes = ""
-    @FocusState private var typing: Bool
-
-    private func updateMinutes(_ value: Int) {
-        minutes = min(maximumMinutes, max(0, value))
-    }
-
-    private var hoursBinding: Binding<Int> {
-        Binding(
-            get: { max(0, minutes) / 60 },
-            set: { updateMinutes($0 * 60 + max(0, minutes) % 60) }
-        )
-    }
-
-    private var remainderBinding: Binding<Int> {
-        Binding(
-            get: { max(0, minutes) % 60 },
-            set: { updateMinutes((max(0, minutes) / 60) * 60 + $0) }
-        )
-    }
-
-    private var allowedRemainders: ClosedRange<Int> {
-        let hours = max(0, minutes) / 60
-        return 0...min(59, max(0, maximumMinutes - hours * 60))
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(title).font(.subheadline.weight(.medium))
-                Spacer()
-                Text(minutesLabel(max(0, minutes)))
-                    .font(.subheadline).foregroundStyle(.secondary)
-            }
-            Picker("Input method", selection: $useWheels) {
-                Text("Type minutes").tag(false)
-                Text("Hours & minutes").tag(true)
-            }
-            .pickerStyle(.segmented)
-            .onChange(of: useWheels) { _, _ in
-                typing = false
-                typedMinutes = String(max(0, minutes))
-            }
-
-            if useWheels {
-                HStack(spacing: 0) {
-                    Picker("Hours", selection: hoursBinding) {
-                        ForEach(0...(maximumMinutes / 60), id: \.self) {
-                            Text("\($0) hr").tag($0)
-                        }
-                    }
-                    .pickerStyle(.wheel).frame(maxWidth: .infinity).clipped()
-                    Picker("Minutes", selection: remainderBinding) {
-                        ForEach(allowedRemainders, id: \.self) {
-                            Text("\($0) min").tag($0)
-                        }
-                    }
-                    .pickerStyle(.wheel).frame(maxWidth: .infinity).clipped()
-                }.frame(height: 140)
-            } else {
-                HStack {
-                    TextField("Minutes", text: $typedMinutes)
-                        .keyboardType(.numberPad)
-                        .focused($typing)
-                        .font(.title3.monospacedDigit())
-                        .accessibilityLabel(title)
-                        .onChange(of: typedMinutes) { _, newValue in
-                            let digits = String(newValue.filter {
-                                "0123456789".contains($0)
-                            }.prefix(6))
-                            if digits != newValue { typedMinutes = digits }
-                            guard !digits.isEmpty else {
-                                updateMinutes(0)
-                                return
-                            }
-                            if let number = Int(digits) {
-                                updateMinutes(number)
-                                if number > maximumMinutes {
-                                    typedMinutes = String(maximumMinutes)
-                                }
-                            }
-                        }
-                    Text("minutes").foregroundStyle(.secondary)
-                    if typing {
-                        Button("Done") {
-                            typing = false
-                            typedMinutes = String(max(0, minutes))
-                        }.buttonStyle(.borderless)
-                    }
-                }.padding(.vertical, 8)
-            }
-            Text("Maximum: \(minutesLabel(maximumMinutes))")
-                .font(.caption).foregroundStyle(.secondary)
+            Text(selection.name).font(.subheadline).foregroundStyle(Palette.text2)
         }
         .padding(.vertical, 6)
-        .onAppear { typedMinutes = String(max(0, minutes)) }
-        .onChange(of: minutes) { _, newValue in
-            if !typing { typedMinutes = String(max(0, newValue)) }
-        }
     }
 }
 
@@ -548,7 +420,7 @@ enum Planner {
             }
         }
         if result.reserveMinutes > 0 {
-            result.warnings.insert("Your goals need extra time. Scheduled \(minutesLabel(result.reserveMinutes)) in Reserve windows because preferred time was insufficient.", at: 0)
+            result.warnings.insert("Using \(minutesLabel(result.reserveMinutes)) of Reserve time to fit your goals.", at: 0)
         }
         return result
     }
@@ -606,7 +478,7 @@ enum Planner {
             let reserved = frozen.filter { $0.eventID == test.id }.reduce(0) { $0 + $1.minutes }
             var left = max(0, data.remaining(test) - reserved)
             if test.date <= now {
-                result.warnings.append("\(test.title): the assessment date has passed with \(data.remaining(test)) minutes unfinished.")
+                result.warnings.append("\(test.title) has passed with \(data.remaining(test)) min unstudied.")
                 continue
             }
             guard left > 0 else { continue }
@@ -652,7 +524,7 @@ enum Planner {
                 }
             }
             if left > 0 {
-                result.warnings.append("\(test.title): \(left) study minutes cannot fit before the assessment. Add free time, reduce the goal, or replan today. Planning covers up to one year.")
+                result.warnings.append("\(test.title) is \(left) min short. Add free time or lower the goal.")
             }
         }
         result.blocks.sort { $0.date < $1.date }
@@ -716,7 +588,6 @@ final class StudyStore: ObservableObject {
     @Published var errorMessage: String?
     @Published var sessionFinished = false
     @Published var presentFocusTimer = false
-    @Published var selectedTab = 0
     private var lastPlanMinute: Int? = nil
     private var writesEnabled = true
 
@@ -1070,930 +941,164 @@ final class StudyStore: ObservableObject {
     }
 }
 
-// MARK: - Main tabs
+// MARK: - Root
 
 struct ContentView: View {
     @StateObject private var store = StudyStore.shared
     @Environment(\.scenePhase) private var scenePhase
+    // The completion alert waits until the timer cover has fully dismissed;
+    // presenting both in the same update can drop the alert.
+    @State private var timerCoverShown = false
     var body: some View {
-        VStack(spacing: 0) {
-        TabView(selection: $store.selectedTab) {
-            TasksView(store: store).toolbar(.hidden, for: .tabBar).tabItem { Label("Today", systemImage: "square.grid.2x2") }.tag(0)
-            SchoolCalendarView(store: store).toolbar(.hidden, for: .tabBar).tabItem { Label("Calendar", systemImage: "calendar") }.tag(1)
-            StudyAssistantView(store: store).toolbar(.hidden, for: .tabBar).tabItem { Label("Assistant", systemImage: "sparkles") }.tag(2)
-            ClassesScheduleView(store: store).toolbar(.hidden, for: .tabBar).tabItem { Label("Schedule", systemImage: "slider.horizontal.3") }.tag(3)
-            AppSettingsView(store: store).toolbar(.hidden, for: .tabBar).tabItem { Label("Settings", systemImage: "gearshape") }.tag(4)
-        }
-        .toolbar(.hidden, for: .tabBar)
-        .tint(Brand.accent)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            if let focus = store.data.focus {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Image(systemName: "timer").foregroundStyle(Brand.accent)
-                        Text(store.event(focus.eventID)?.title ?? "Study session").font(.subheadline.bold()).lineLimit(1)
-                        Spacer()
-                        Text(focus.runningSince == nil ? "Paused" : "Running").font(.caption)
-                    }
-                    HStack {
-                        Button("Open timer") { store.selectedTab = 0; store.presentFocusTimer = true }
-                        Spacer()
-                        Button(focus.runningSince == nil ? "Resume" : "Pause") { store.toggleTimer() }
-                        Button("Submit") { store.finishTimer() }
-                    }.buttonStyle(.bordered).font(.subheadline).frame(minHeight: 44)
-                }.padding(.horizontal, 16).padding(.vertical, 8)
-                    .background(.regularMaterial)
+        HomeView(store: store)
+            .preferredColorScheme(.dark)
+            .tint(Brand.accent)
+            .fullScreenCover(isPresented: $store.presentFocusTimer, onDismiss: { timerCoverShown = false }) {
+                FocusTimerView(store: store).onAppear { timerCoverShown = true }
             }
-            StudyNavigationBar(selection: $store.selectedTab)
-        }
-        .background(Brand.background)
-        .tint(Brand.accent)
-        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in store.checkTimerLimit(); store.refreshScheduleIfNeeded() }
-        .alert("Study session complete", isPresented: $store.sessionFinished) {
-            Button("Done", role: .cancel) { }
-        } message: { Text("Your planned minutes have been saved and the session is checked off.") }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { store.checkTimerLimit(); store.refreshDay(); store.refreshScheduleIfNeeded() }
-        }
-        .alert("Storage problem", isPresented: Binding(
-            get: { store.errorMessage != nil },
-            set: { if !$0 { store.errorMessage = nil } }
-        )) {
-            Button("OK", role: .cancel) { store.errorMessage = nil }
-        } message: { Text(store.errorMessage ?? "") }
-    }
-}
-
-// MARK: - Calendar
-
-struct CalendarEntry: Identifiable {
-    var id: String
-    var eventID: UUID
-    var classID: UUID
-    var date: Date
-    var title: String
-    var studyMinutes: Int?
-}
-
-struct SchoolCalendarView: View {
-    @ObservedObject var store: StudyStore
-    @Environment(\.dynamicTypeSize) private var textSize
-    @State private var month = Date()
-    @State private var weekMode = false
-    @State private var selectedDay = Date()
-    @State private var selectedClass: UUID?
-    @State private var showingNew = false
-    @State private var editing: Deadline?
-    @AppStorage("showStudyOnCalendar") private var showStudy = true
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 3), count: 7)
-
-    private var monthStart: Date {
-        Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: month)) ?? month
-    }
-
-    private var dates: [Date?] {
-        let calendar = Calendar.current
-        let count = calendar.range(of: .day, in: .month, for: monthStart)?.count ?? 30
-        let weekday = calendar.component(.weekday, from: monthStart)
-        let offset = (weekday - calendar.firstWeekday + 7) % 7
-        var result: [Date?] = Array(repeating: nil, count: offset)
-        result += (0..<count).map { Optional(dayAdding($0, to: monthStart)) }
-        while result.count % 7 != 0 { result.append(nil) }
-        return result
-    }
-
-    private var weekdayLabels: [String] {
-        let names = Calendar.current.shortWeekdaySymbols
-        let offset = Calendar.current.firstWeekday - 1
-        return Array(names[offset...]) + Array(names[..<offset])
-    }
-
-    private var entries: [CalendarEntry] {
-        var result = store.data.events.filter { !($0.kind == .assignment && $0.assignmentDone) }.map {
-            CalendarEntry(id: $0.id.uuidString, eventID: $0.id, classID: $0.classID, date: $0.date, title: $0.title, studyMinutes: nil)
-        }
-        if showStudy {
-            result += store.plan().blocks.compactMap { block in
-                guard let event = store.event(block.eventID) else { return nil }
-                return CalendarEntry(id: block.id.uuidString, eventID: event.id, classID: event.classID, date: block.date, title: store.topicName(block) ?? "Study \(store.className(event.classID))", studyMinutes: block.minutes)
+            .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in store.checkTimerLimit(); store.refreshScheduleIfNeeded() }
+            .alert("Study session complete", isPresented: Binding(
+                get: { store.sessionFinished && !timerCoverShown },
+                set: { store.sessionFinished = $0 }
+            )) {
+                Button("Done", role: .cancel) { }
+            } message: { Text("Your planned minutes have been saved and the session is checked off.") }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { store.checkTimerLimit(); store.refreshDay(); store.refreshScheduleIfNeeded() }
             }
-        }
-        return result.filter { selectedClass == nil || $0.classID == selectedClass }.sorted { $0.date < $1.date }
-    }
-
-    var body: some View {
-        let currentEntries = entries
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    filters
-                    Picker("Calendar view", selection: $weekMode) {
-                        Text("Month").tag(false)
-                        Text("Week").tag(true)
-                    }.pickerStyle(.segmented)
-                    Toggle("Show study sessions", isOn: $showStudy).font(.subheadline)
-                    HStack {
-                        Text(month.formatted(.dateTime.month(.wide).year())).font(.title2.bold())
-                        Spacer()
-                        Button { changeMonth(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }.accessibilityLabel("Previous calendar period")
-                        Button { changeMonth(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }.accessibilityLabel("Next calendar period")
-                    }
-                    if textSize.isAccessibilitySize {
-                        DatePicker("Choose calendar date", selection: $selectedDay, displayedComponents: .date)
-                        Text("Events for the selected day appear below.").font(.subheadline).foregroundStyle(.secondary)
-                    } else if weekMode {
-                        WeekCalendarGrid(store: store, selectedDay: $selectedDay, entries: currentEntries) { editing = store.event($0.eventID) }
-                    } else {
-                    VStack(spacing: 8) {
-                        LazyVGrid(columns: columns) {
-                            ForEach(weekdayLabels.indices, id: \.self) {
-                                Text(weekdayLabels[$0]).font(.caption2.bold()).foregroundStyle(.secondary)
-                            }
-                        }
-                        LazyVGrid(columns: columns, spacing: 4) {
-                            ForEach(dates.indices, id: \.self) { index in
-                                if let date = dates[index] {
-                                    dayCell(date, entries: currentEntries.filter { sameDay($0.date, date) })
-                                } else { Color.clear.frame(height: 100) }
-                            }
-                        }
-                    }
-                    .padding(10)
-                    .background(Brand.surface, in: RoundedRectangle(cornerRadius: 24))
-                    }
-                    Text("Your agenda").font(.title2.bold())
-                    Text(selectedDay.formatted(.dateTime.weekday(.wide).month().day())).font(.subheadline).foregroundStyle(.secondary)
-                    let agenda = currentEntries.filter { sameDay($0.date, selectedDay) }
-                    if agenda.isEmpty {
-                        VStack(spacing: 10) {
-                            Image(systemName: "calendar.badge.plus").font(.largeTitle).foregroundStyle(Brand.accent)
-                            Text("No events").font(.headline)
-                            Text(store.data.classes.isEmpty ? "Add your first calendar in Schedule." : "Tap + to add an event, quiz, assignment, or test.").foregroundStyle(.secondary)
-                        }.frame(maxWidth: .infinity).padding(28)
-                    }
-                    ForEach(agenda) { entry in
-                        Button { editing = store.event(entry.eventID) } label: {
-                            HStack(spacing: 12) {
-                                RoundedRectangle(cornerRadius: 3).fill(store.color(entry.classID)).frame(width: 5)
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text(entry.title).font(.headline).foregroundStyle(.primary)
-                                    Text("\(store.className(entry.classID)) · " + entry.date.formatted(date: .omitted, time: .shortened)).font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                if let minutes = entry.studyMinutes {
-                                    Text(minutesLabel(minutes)).font(.caption.bold()).foregroundStyle(store.color(entry.classID))
-                                }
-                            }
-                            .padding(16).frame(minHeight: 80)
-                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
-                        }.buttonStyle(.plain)
-                    }
-                }.padding(.horizontal, 16).padding(.vertical, 20)
-            }
-            .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("Calendar")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Today") { month = Date(); selectedDay = Date() }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showingNew = true } label: { Label("Add", systemImage: "plus") }
-                        .disabled(store.data.classes.isEmpty)
-                }
-            }
-            .sheet(isPresented: $showingNew) {
-                EventEditor(store: store, initialDate: selectedDay, preferredClass: selectedClass)
-            }
-            .sheet(item: $editing) { EventEditor(store: store, initialDate: $0.date, existing: $0) }
-        }
-    }
-
-    private var filters: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                chip("All Calendars", color: Brand.accent, id: nil)
-                ForEach(store.data.classes) { chip($0.name, color: $0.color.color, id: $0.id) }
-            }
-        }
-    }
-
-    private func chip(_ title: String, color: Color, id: UUID?) -> some View {
-        Button { selectedClass = id } label: {
-            HStack(spacing: 7) {
-                Circle().fill(color).frame(width: 9, height: 9)
-                Text(title).font(.subheadline.weight(.medium))
-                if selectedClass == id { Image(systemName: "checkmark").font(.caption.bold()) }
-            }
-            .foregroundStyle(.primary).padding(.horizontal, 12).padding(.vertical, 10)
-            .background(color.opacity(selectedClass == id ? 0.18 : 0.06), in: Capsule())
-        }.buttonStyle(.plain)
-    }
-
-    private func dayCell(_ date: Date, entries: [CalendarEntry]) -> some View {
-        let selected = sameDay(date, selectedDay)
-        return Button { selectedDay = date } label: {
-            VStack(spacing: 4) {
-                Text("\(Calendar.current.component(.day, from: date))")
-                    .font(.caption.bold())
-                    .foregroundStyle(selected ? Color.white : sameDay(date, Date()) ? Brand.accent : Color.primary)
-                    .frame(width: 25, height: 25)
-                    .background(selected ? Brand.accent : Color.clear, in: Circle())
-                    .frame(maxWidth: .infinity)
-                ForEach(Array(entries.prefix(2))) { entry in
-                    Text(entry.title).font(.system(size: 9, weight: .semibold)).lineLimit(1)
-                        .foregroundStyle(store.colorInk(entry.classID)).padding(.horizontal, 3)
-                        .frame(maxWidth: .infinity, alignment: .leading).frame(height: 19)
-                        .background(store.color(entry.classID), in: RoundedRectangle(cornerRadius: 4))
-                }
-                if entries.count > 2 { Text("+\(entries.count - 2) more").font(.system(size: 9)).foregroundStyle(.secondary) }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 2).padding(.top, 4).frame(maxWidth: .infinity).frame(height: 100)
-            .background(selected ? Brand.accent.opacity(0.07) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
-            .contentShape(Rectangle())
-        }.buttonStyle(.plain)
-            .accessibilityLabel(date.formatted(date: .complete, time: .omitted))
-            .accessibilityValue(entries.isEmpty ? "No events" : entries.map(\.title).joined(separator: ", "))
-            .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func changeMonth(_ amount: Int) {
-        if weekMode {
-            selectedDay = dayAdding(amount * 7, to: selectedDay)
-            month = selectedDay
-            return
-        }
-        let next = Calendar.current.date(byAdding: .month, value: amount, to: monthStart) ?? month
-        month = next
-        selectedDay = next
+            .alert("Storage problem", isPresented: Binding(
+                get: { store.errorMessage != nil },
+                set: { if !$0 { store.errorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) { store.errorMessage = nil }
+            } message: { Text(store.errorMessage ?? "") }
     }
 }
 
 // MARK: - Events, topics and workload preview
 
-struct EventEditor: View {
-    @ObservedObject var store: StudyStore
-    @Environment(\.dismiss) private var dismiss
-    let existing: Deadline?
-    @State private var eventID: UUID
-    @State private var classID: UUID?
-    @State private var kind: DeadlineKind
-    @State private var title: String
-    @State private var date: Date
-    @State private var minutes: Int
-    @State private var topics: [TestTopic]
-    @State private var deleting = false
-    @State private var showingPreview = false
-    @State private var eventDuration = 60
-
-    init(store: StudyStore, initialDate: Date, existing: Deadline? = nil, preferredClass: UUID? = nil) {
-        self.store = store
-        self.existing = existing
-        _eventID = State(initialValue: existing?.id ?? UUID())
-        _classID = State(initialValue: existing?.classID ?? preferredClass ?? store.data.classes.first?.id)
-        _kind = State(initialValue: existing?.kind ?? .test)
-        _title = State(initialValue: existing?.title ?? "")
-        _date = State(initialValue: existing?.date ?? initialDate)
-        _minutes = State(initialValue: max(1, existing?.studyMinutes ?? 120))
-        _topics = State(initialValue: existing?.topics ?? [])
-        _eventDuration = State(initialValue: max(1, Int((existing?.endDate ?? initialDate.addingTimeInterval(3600)).timeIntervalSince(existing?.date ?? initialDate) / 60)))
-    }
-
-    private var canSave: Bool {
-        guard classID != nil else { return false }
-        if kind.needsStudy { return minutes >= 0 && minutes <= 12000 }
-        if kind == .event && eventDuration <= 0 { return false }
-        return !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private var candidate: Deadline? {
-        guard let classID, canSave else { return nil }
-        var result = Deadline(
-            classID: classID, kind: kind,
-            title: kind.needsStudy && title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "\(store.className(classID)) \(kind.rawValue)" : title.trimmingCharacters(in: .whitespacesAndNewlines),
-            date: date, studyMinutes: kind.needsStudy ? minutes : 0,
-            topics: kind.needsStudy ? topics.filter { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } : nil
-        )
-        result.endDate = kind == .event ? date.addingTimeInterval(Double(max(1, eventDuration)) * 60) : nil
-        result.canvasSourceKey = existing?.canvasSourceKey
-        result.id = eventID
-        result.assignmentDone = existing?.kind == kind && existing?.assignmentDone == true
-        result.assignmentCompletedAt = result.assignmentDone ? existing?.assignmentCompletedAt : nil
-        return result
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Picker("Type", selection: $kind) {
-                        ForEach(DeadlineKind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }.pickerStyle(.segmented)
-                    CalendarSelector(calendars: store.data.classes, selection: $classID)
-                    TextField(kind.needsStudy ? "Name (optional)" : "Event or assignment name", text: $title, axis: .vertical).lineLimit(1...8)
-                    DatePicker(kind.needsStudy || kind == .event ? "Starts" : "Due", selection: $date, displayedComponents: [.date, .hourAndMinute])
-                }
-                if kind.needsStudy {
-                    Section("Total study goal") {
-                        StudyDurationInput(title: "Total study time", minutes: $minutes, maximumMinutes: 12000)
-                        Button { showingPreview = true } label: {
-                            Label("Can I fit this in?", systemImage: "chart.bar.xaxis")
-                        }.disabled(!canSave)
-                    }
-                    Section {
-                        ForEach($topics) { $topic in
-                            VStack(alignment: .leading, spacing: 8) {
-                                TextField("Topic name", text: $topic.name)
-                                Stepper("Confidence: \(topic.confidence)/5", value: $topic.confidence, in: 1...5).font(.caption)
-                            }
-                        }.onDelete { topics.remove(atOffsets: $0) }
-                        Button { topics.append(TestTopic()) } label: { Label("Add Topic", systemImage: "plus") }
-                    } header: { Text("Optional study topics") } footer: {
-                        Text("1 means low confidence; 5 means high confidence. Lower-confidence topics receive a larger share of study time.")
-                    }
-                } else if kind == .event {
-                    Section("Activity duration") {
-                        StudyDurationInput(title: "Duration", minutes: $eventDuration, maximumMinutes: 1440)
-                        Text("This event blocks study time between its start and end. Saving automatically replans around it.").font(.caption).foregroundStyle(.secondary)
-                    }
-                } else {
-                    Section { Text("Creates an assignment task. No study estimate is required.").foregroundStyle(.secondary) }
-                }
-                if store.data.focus != nil {
-                    Section { Text("Finish or discard the active timer before saving or deleting events.").foregroundStyle(.orange) }
-                }
-                if existing != nil {
-                    Section { Button("Delete Event", role: .destructive) { deleting = true }.disabled(store.data.focus != nil) }
-                }
-            }
-            .navigationTitle(existing == nil ? "New Event" : "Edit Event")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        if let candidate { store.upsert(candidate); store.replan(); dismiss() }
-                    }.disabled(!canSave || store.data.focus != nil)
-                }
-            }
-            .sheet(isPresented: $showingPreview) {
-                if let candidate { FeasibilityView(store: store, candidate: candidate) }
-            }
-            .confirmationDialog("Delete this event and its progress?", isPresented: $deleting, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) { store.deleteEvent(eventID); store.replan(); dismiss() }
-            }
-        }
-    }
-}
-
-struct FeasibilityView: View {
-    @ObservedObject var store: StudyStore
-    let candidate: Deadline
-    @Environment(\.dismiss) private var dismiss
-    var body: some View {
-        let proposed = store.preview(candidate)
-        let baseline = Planner.compute(data: store.data, preserveToday: false)
-        NavigationStack {
-            List {
-                Section {
-                    Text("Your week with this study goal").font(.title3.bold())
-                    Text("This previews a full replan. Saving applies the new schedule immediately.").font(.subheadline).foregroundStyle(.secondary)
-                }
-                Section("Next seven days") {
-                    ForEach(0..<7, id: \.self) { offset in
-                        let day = dayAdding(offset, to: dayStart(Date()))
-                        let total = proposed.blocks.filter { sameDay($0.date, day) }.reduce(0) { $0 + $1.minutes }
-                        let old = baseline.blocks.filter { sameDay($0.date, day) }.reduce(0) { $0 + $1.minutes }
-                        HStack {
-                            Text(day.formatted(.dateTime.weekday().day()))
-                            Spacer()
-                            VStack(alignment: .trailing) {
-                                Text(minutesLabel(total))
-                                Text(total >= old ? "+\(total - old) min" : "\(total - old) min").font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-                Section("Fit check") {
-                    if proposed.warnings.isEmpty {
-                        Label("The study goals fit your available windows.", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                    } else {
-                        ForEach(proposed.warnings.indices, id: \.self) {
-                            Label(proposed.warnings[$0], systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-                        }
-                    }
-                }
-            }
-            .navigationTitle("Workload Preview").navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { dismiss() } }
-        }
-    }
-}
-
 // MARK: - Tasks and progress
-
-struct TasksView: View {
-    @ObservedObject var store: StudyStore
-    @AppStorage("profileName") private var name = ""
-    @State private var day = Date()
-    @State private var logging: StudyBlock?
-    @State private var showingBusy = false
-    @State private var showingWeek = false
-    @State private var showingAssistant = false
-    @State private var showingRecovery = false
-    @State private var showingImport = false
-    @State private var showingInsights = false
-    @State private var addingChecklist = false
-    @State private var confirmingReplan = false
-    @State private var addingEvent = false
-    @State private var showingCompleted = false
-
-    var body: some View {
-        let plan = store.plan()
-        let blocks = plan.blocks.filter { sameDay($0.date, day) }
-        let studied = store.records(on: day).reduce(0) { $0 + $1.minutes }
-        let assignments = store.data.events.filter { $0.kind == .assignment && !$0.assignmentDone }.sorted { $0.date < $1.date }
-        let missed = blocks.filter { $0.end < Date() && sameDay($0.date, Date()) }
-        NavigationStack {
-            List {
-                Section {
-                    StudyTodayHeader(name: name, day: day, studied: studied,
-                        remaining: blocks.reduce(0) { $0 + $1.minutes },
-                        tasks: assignments.count + (store.data.checklistTasks ?? []).filter { !$0.done }.count)
-                        .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-                }
-                Section {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 145))], spacing: 12) {
-                        StudyQuickAction(title: "Add a deadline", subtitle: "Test, quiz or event", icon: "calendar.badge.plus") { addingEvent = true }
-                        StudyQuickAction(title: "Ask StudyPlan", subtitle: "Your planning assistant", icon: "sparkles") { showingAssistant = true }
-                        StudyQuickAction(title: "Import screenshot", subtitle: "Turn text into a task", icon: "text.viewfinder") { showingImport = true }
-                        StudyQuickAction(title: "Weekly review", subtitle: "Reflect on your progress", icon: "chart.bar") { showingWeek = true }
-                    }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-                }
-                if store.data.focus != nil {
-                    Section { Button { store.presentFocusTimer = true } label: { Label("Continue study timer", systemImage: "timer") }.frame(minHeight: 44) }
-                }
-                if sameDay(day, Date()) && (!missed.isEmpty || store.data.replanNeeded == true) {
-                    Section("Adjust your plan") {
-                        Text(missed.isEmpty ? "Your availability or deadlines changed." : "\(missed.count) suggested sessions have passed. Your recorded progress is already counted.")
-                            .font(.subheadline)
-                        Button { showingRecovery = true } label: { Label("Redistribute unfinished study", systemImage: "arrow.triangle.2.circlepath") }
-                            .frame(minHeight: 44).disabled(store.data.focus != nil)
-                    }
-                }
-                Section("Your study sessions") {
-                    Button {
-                        if store.data.focus != nil { confirmingReplan = true }
-                        else { day = Date(); store.replan() }
-                    } label: {
-                        Label("Replan from now", systemImage: "arrow.clockwise")
-                    }.frame(minHeight: 44)
-                    Text("Move all remaining study sessions into available time from now onward. Recorded progress and completed tasks stay saved.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    DatePicker("Day", selection: $day, displayedComponents: .date)
-                    if blocks.isEmpty {
-                        Label("No study sessions scheduled", systemImage: "checkmark.seal")
-                        Text("Add a test or quiz, or check your available study windows in Schedule.").font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    ForEach(blocks) { block in
-                        if let event = store.event(block.eventID) {
-                            VStack(alignment: .leading, spacing: 12) {
-                                Label(store.className(event.classID), systemImage: "circle.fill")
-                                    .font(.caption.weight(.semibold)).foregroundStyle(store.color(event.classID))
-                                Text(store.topicName(block) ?? event.title).font(.headline)
-                                Text(block.date.formatted(date: .omitted, time: .shortened) + "–" + (store.data.focus?.blockID == block.id ? store.data.focus!.estimatedEnd(at: Date()) : block.end).formatted(date: .omitted, time: .shortened) + " · " + minutesLabel(block.minutes))
-                                    .font(.subheadline).foregroundStyle(.secondary)
-                                if sameDay(day, Date()) {
-                                    ViewThatFits(in: .horizontal) {
-                                        HStack(spacing: 18) { sessionActions(block) }
-                                        VStack(alignment: .leading, spacing: 8) { sessionActions(block) }
-                                    }
-                                }
-                            }.padding(.vertical, 10)
-                        }
-                    }
-                }
-                Section("Checklist") {
-                    Button { addingChecklist = true } label: { Label("Add checklist task", systemImage: "plus.circle") }.frame(minHeight: 44)
-                    ForEach((store.data.checklistTasks ?? []).filter { !$0.done }) { task in
-                        HStack {
-                            Button {
-                                if let index = store.data.checklistTasks?.firstIndex(where: { $0.id == task.id }) {
-                                    store.data.checklistTasks?[index].done.toggle(); store.save()
-                                }
-                            } label: { Image(systemName: task.done ? "checkmark.circle.fill" : "circle").font(.title2).frame(width: 44, height: 44) }
-                            .buttonStyle(.borderless).accessibilityLabel(task.done ? "Mark \(task.title) unfinished" : "Complete \(task.title)")
-                            VStack(alignment: .leading) {
-                                Text(task.title).strikethrough(task.done).fixedSize(horizontal: false, vertical: true)
-                                Text(store.className(task.classID)).font(.caption).foregroundStyle(store.color(task.classID))
-                            }
-                        }.swipeActions {
-                            Button("Delete", role: .destructive) {
-                                store.data.checklistTasks?.removeAll { $0.id == task.id }; store.save()
-                            }
-                        }
-                    }
-                }
-                Section("Assignments") {
-                    if assignments.isEmpty { Text("No unfinished assignments.").foregroundStyle(.secondary) }
-                    ForEach(assignments) { assignmentRow($0) }
-                }
-                Section("Make the plan work for you") {
-                    if sameDay(day, Date()) {
-                        Button { showingBusy = true } label: { Label("Change today's study budget", systemImage: "clock.badge.exclamationmark") }.frame(minHeight: 44)
-                        Button { showingRecovery = true } label: { Label("Preview a fresh plan", systemImage: "calendar.badge.clock") }.frame(minHeight: 44).disabled(store.data.focus != nil)
-                    }
-                    Button { showingInsights = true } label: { Label("Learn from my study time", systemImage: "chart.line.uptrend.xyaxis") }.frame(minHeight: 44)
-                    Button { showingWeek = true } label: { Label("Weekly review", systemImage: "chart.bar.doc.horizontal") }.frame(minHeight: 44)
-                }
-                let records = store.records(on: day)
-                if !records.isEmpty {
-                    Section("Recorded study") {
-                        ForEach(records) { record in
-                            VStack(alignment: .leading, spacing: 8) {
-                                Label(store.event(record.eventID)?.title ?? "Study session", systemImage: "checkmark.circle.fill")
-                                HStack { Text(minutesLabel(record.minutes)).foregroundStyle(.secondary); Spacer(); Button("Undo") { store.undoRecord(record.id) }.buttonStyle(.borderless).frame(minHeight: 44) }
-                            }.padding(.vertical, 4)
-                        }
-                    }
-                }
-                let finished = store.data.events.filter { $0.kind == .assignment && $0.assignmentDone }
-                Section {
-                    Button { showingCompleted = true } label: {
-                        Label("Completed tasks (\(finished.count + (store.data.checklistTasks ?? []).filter { $0.done }.count))", systemImage: "checkmark.circle")
-                    }.frame(minHeight: 44)
-                }
-            }
-            .listStyle(.insetGrouped).listSectionSpacing(.custom(20))
-            .scrollContentBackground(.hidden).background(Brand.background)
-            .navigationTitle("Today").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Today") { day = Date(); store.refreshDay() }.frame(minHeight: 44) } }
-            .confirmationDialog("Save the active timer and replan from now?", isPresented: $confirmingReplan, titleVisibility: .visible) {
-                Button("Save timer & replan") {
-                    store.finishTimer()
-                    day = Date()
-                    store.replan()
-                }
-                Button("Cancel", role: .cancel) { }
-            } message: {
-                Text("Whole elapsed minutes will be saved before remaining study sessions are moved. Your deadlines and checklist tasks are kept.")
-            }
-            .navigationDestination(isPresented: $store.presentFocusTimer) { FocusTimerView(store: store) }
-            .sheet(isPresented: $showingCompleted) { CompletedTasksView(store: store) }
-            .sheet(item: $logging) { LogMinutesView(store: store, block: $0) }
-            .sheet(isPresented: $addingEvent) { EventEditor(store: store, initialDate: day) }
-            .sheet(isPresented: $showingBusy) { BusyTodayView(store: store) }
-            .sheet(isPresented: $showingAssistant) { SmartPlannerView(store: store) }
-            .sheet(isPresented: $showingRecovery) { VoicePlanReview(store: store) }
-            .sheet(isPresented: $addingChecklist) { ChecklistTaskEditor(store: store) }
-            .sheet(isPresented: $showingImport) { ScreenshotImportView(store: store) }
-            .sheet(isPresented: $showingInsights) { StudyInsightsView(store: store) }
-            .sheet(isPresented: $showingWeek) { WeeklyReviewView(store: store) }
-        }
-    }
-
-    @ViewBuilder private func sessionActions(_ block: StudyBlock) -> some View {
-        Button { store.startTimer(block); store.presentFocusTimer = true } label: { Label("Start", systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: 44, alignment: .center) }
-            .buttonStyle(.borderedProminent).disabled(store.data.focus != nil).frame(minHeight: 44)
-        Button("Record study time") { logging = block }.buttonStyle(.bordered).disabled(store.data.focus != nil).frame(minHeight: 44)
-    }
-
-    private func assignmentRow(_ event: Deadline) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Button { store.toggleAssignment(event.id) } label: {
-                Image(systemName: event.assignmentDone ? "checkmark.circle.fill" : "circle").font(.title2).frame(width: 44, height: 44)
-            }.buttonStyle(.borderless)
-                .accessibilityLabel(event.assignmentDone ? "Mark \(event.title) unfinished" : "Mark \(event.title) complete")
-            VStack(alignment: .leading, spacing: 6) {
-                Text(event.title).font(.headline).strikethrough(event.assignmentDone).fixedSize(horizontal: false, vertical: true)
-                Text(store.className(event.classID)).font(.caption).foregroundStyle(.secondary)
-                Text("Due " + event.date.formatted(date: .abbreviated, time: .shortened)).font(.subheadline).foregroundStyle(.secondary)
-                if event.date < Date() && !event.assignmentDone { Label("Overdue", systemImage: "exclamationmark.circle").font(.caption) }
-            }.padding(.vertical, 6)
-        }
-    }
-}
-
-struct PlannerMetric: View {
-    let title: String
-    let value: String
-    let icon: String
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label(title, systemImage: icon).font(.caption.weight(.medium)).foregroundStyle(.secondary)
-            Text(value).font(.title2.bold()).foregroundStyle(.primary)
-        }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
-            .accessibilityElement(children: .combine)
-    }
-}
-
-struct LogMinutesView: View {
-    @ObservedObject var store: StudyStore
-    let block: StudyBlock
-    @Environment(\.dismiss) private var dismiss
-    @State private var minutes = 0
-
-    private var maximum: Int {
-        guard store.event(block.eventID) != nil else { return 0 }
-        return store.sessionRemaining(block)
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Text(store.event(block.eventID)?.title ?? "Study session").font(.headline)
-                    StudyDurationInput(title: "Time studied", minutes: $minutes, maximumMinutes: 12000)
-                }
-                Section {
-                    Text("Recorded minutes are capped at this session's remaining planned time. Reaching the target plays an alert and checks off this session. Partial progress keeps it unfinished.")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                }
-            }
-            .navigationTitle("Record Study Time").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { store.log(minutes, block: block); dismiss() }
-                        .disabled(minutes <= 0 || maximum == 0)
-                }
-            }
-            .onAppear { minutes = min(20, maximum) }
-        }
-    }
-}
-
-struct BusyTodayView: View {
-    @ObservedObject var store: StudyStore
-    @Environment(\.dismiss) private var dismiss
-    @State private var minutes = 30
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Today's total study budget") {
-                    StudyDurationInput(title: "Available study time", minutes: $minutes, maximumMinutes: 1440)
-                    Text("Includes study already recorded today. Set this to zero if you cannot study.").font(.caption).foregroundStyle(.secondary)
-                }
-                Section {
-                    Text("Applying this change replans immediately. Unfinished work moves to available windows before each test.").font(.subheadline).foregroundStyle(.secondary)
-                }
-            }
-            .navigationTitle("Busy Today").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Apply") { store.busyToday(minutes: minutes); dismiss() }.disabled(store.data.focus != nil)
-                }
-            }
-        }
-    }
-}
-
-// MARK: - Persistent stopwatch
-
-struct FocusTimerView: View {
-    @ObservedObject var store: StudyStore
-    @Environment(\.dismiss) private var dismiss
-    @State private var confirmingDiscard = false
-    @ScaledMetric(relativeTo: .largeTitle) private var timerSize = 46
-    var body: some View {
-            ScrollView {
-            VStack(spacing: 28) {
-                Image(systemName: "timer").font(.system(size: 54)).foregroundStyle(Brand.accent)
-                Text(store.data.focus.flatMap { store.event($0.eventID)?.title } ?? "Study Session")
-                    .font(.title2.bold()).multilineTextAlignment(.center)
-                TimelineView(.periodic(from: Date(), by: 1)) { context in
-                    let focus = store.data.focus
-                    let seconds = min(Int(focus?.seconds(at: context.date) ?? 0), (focus?.targetMinutes ?? 12000) * 60)
-                    Text(String(format: "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60))
-                        .font(.system(size: timerSize, weight: .medium, design: .monospaced)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.55)
-                }
-                Button { store.toggleTimer() } label: {
-                    Label(store.data.focus?.runningSince == nil ? "Resume" : "Pause", systemImage: store.data.focus?.runningSince == nil ? "play.fill" : "pause.fill")
-                        .frame(maxWidth: .infinity).padding(10)
-                }.buttonStyle(.borderedProminent).disabled(store.data.focus == nil)
-                Button("Finish & Save Whole Minutes") { store.finishTimer(); dismiss() }
-                    .buttonStyle(.bordered).disabled(store.data.focus == nil)
-                Text("The timer stops at this session's planned minutes and checks it off automatically. A sound plays while the app is open; background alerts require notification permission and follow your iPhone's sound and Focus settings.")
-                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                Button("Discard Session", role: .destructive) { confirmingDiscard = true }
-            }
-            .padding(28)
-            }.background(Brand.background).navigationTitle("Focus")
-            .onChange(of: store.data.focus == nil) { _, finished in if finished { dismiss() } }.navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Close") { dismiss() } }
-            .confirmationDialog("Discard the timer without recording progress?", isPresented: $confirmingDiscard, titleVisibility: .visible) {
-                Button("Discard", role: .destructive) { store.discardTimer(); dismiss() }
-            }
-    }
-}
-
-// MARK: - Weekly overview
-
-struct WeeklyOverview: View {
-    @ObservedObject var store: StudyStore
-    @Environment(\.dismiss) private var dismiss
-    var body: some View {
-        let plan = store.plan()
-        NavigationStack {
-            List {
-                Section {
-                    BrandBanner(title: "Your week ahead", subtitle: "See the workload before it arrives.")
-                        .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-                }
-                Section("Study workload") {
-                    ForEach(0..<7, id: \.self) { offset in
-                        let day = dayAdding(offset, to: dayStart(Date()))
-                        let minutes = plan.blocks.filter { sameDay($0.date, day) }.reduce(0) { $0 + $1.minutes }
-                        let capacity = Planner.fullCapacity(data: store.data, on: day)
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Text(day.formatted(.dateTime.weekday(.wide).day()))
-                                Spacer()
-                                Text(minutesLabel(minutes)).font(.subheadline.bold())
-                            }
-                            ProgressView(value: Double(min(minutes, capacity)), total: Double(max(1, capacity)))
-                            Text("\(minutesLabel(capacity)) capacity").font(.caption).foregroundStyle(.secondary)
-                        }.padding(.vertical, 5)
-                    }
-                }
-                Section("Upcoming deadlines") {
-                    let upcoming = store.data.events.filter {
-                        $0.date >= Date() && $0.date < dayAdding(7, to: Date()) && !($0.kind == .assignment && $0.assignmentDone)
-                    }.sorted { $0.date < $1.date }
-                    if upcoming.isEmpty { Text("No deadlines in the next seven days.") }
-                    ForEach(upcoming) { event in
-                        HStack {
-                            Circle().fill(store.color(event.classID)).frame(width: 10, height: 10)
-                            VStack(alignment: .leading) {
-                                Text(event.title)
-                                Text(event.date.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-                if !plan.warnings.isEmpty {
-                    Section("Conflicts") {
-                        ForEach(plan.warnings.indices, id: \.self) { Text(plan.warnings[$0]).foregroundStyle(.orange) }
-                    }
-                }
-            }
-            .navigationTitle("Weekly Overview").navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { dismiss() } }
-        }
-    }
-}
 
 // MARK: - Classes and study schedule
 
-struct ClassesScheduleView: View {
-    @ObservedObject var store: StudyStore
-    @State private var name = ""
-    @State private var color = ClassColor.blue
-    @State private var overrideDate = Date()
-    private let weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    StudyScreenIntro(icon: "slider.horizontal.3", title: "Make space for study.", detail: "Your calendars, free windows, and daily limits in one place.")
-                }.listRowBackground(Color.clear)
-                Section("Your calendars") {
-                    ForEach(store.data.classes) { schoolClass in
-                        NavigationLink { ClassEditor(store: store, schoolClass: schoolClass) } label: {
-                            HStack {
-                                Circle().fill(schoolClass.color.color).frame(width: 14, height: 14)
-                                Text(schoolClass.name)
-                            }
-                        }
-                    }
-                    if store.data.classes.isEmpty { Text("Create a calendar for a class, club, sport, or personal activity.").foregroundStyle(.secondary) }
-                }
-                Section("New calendar") {
-                    TextField("Calendar name", text: $name)
-                    ClassColorChooser(selection: $color)
-                    Button("Create Calendar") { store.addClass(name: name, color: color); name = "" }
-                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                Section("Weekly study schedule") {
-                    ForEach(0..<7, id: \.self) { index in
-                        NavigationLink { WeekdayEditor(store: store, index: index, title: weekdays[index]) } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(weekdays[index])
-                                Text(minutesLabel(store.data.weeklyMinutes[index])).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-                Section("Override one date") {
-                    DatePicker("Date", selection: $overrideDate, displayedComponents: .date)
-                    NavigationLink("Edit This Day") { DateScheduleEditor(store: store, date: overrideDate) }
-                }
-                Section {
-                    Text("A daily budget limits total study time. Free windows determine when it can happen. Timed events block out activities, clubs, and sports. Overlaps respect availability levels; Unavailable always wins. Flexible allows at most 24 hours, only within your configured availability. Reserve windows are used when preferred time cannot meet your goals.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }.scrollContentBackground(.hidden).background(Brand.background).navigationTitle("Schedule")
-        }
-    }
-}
 
-struct ClassEditor: View {
-    @ObservedObject var store: StudyStore
-    @Environment(\.dismiss) private var dismiss
-    let classID: UUID
-    @State private var name: String
-    @State private var color: ClassColor
-    init(store: StudyStore, schoolClass: SchoolClass) {
-        self.store = store
-        classID = schoolClass.id
-        _name = State(initialValue: schoolClass.name)
-        _color = State(initialValue: schoolClass.color)
-    }
-    var body: some View {
-        Form {
-            Section("Name") { TextField("Calendar name", text: $name) }
-            Section("Calendar color") { ClassColorChooser(selection: $color) }
-        }
-        .navigationTitle("Edit Calendar")
-        .toolbar {
-            Button("Save") { store.updateClass(classID, name: name, color: color); dismiss() }
-                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }
-    }
-}
+/// Budget and windows for one weekday or one date, kept to one line per window.
+struct DayScheduleForm: View {
+    @Binding var minutes: Int
+    @Binding var windows: [StudyWindow]
 
-struct AvailabilityControl: View {
-    let title: String
-    @Binding var value: Int
-    private var flexibleBinding: Binding<Bool> {
-        Binding(get: { value == -1 }, set: { value = $0 ? -1 : 60 })
+    private var noLimit: Binding<Bool> {
+        Binding(get: { minutes == -1 }, set: { minutes = $0 ? -1 : 60 })
     }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Toggle("Flexible · up to 24 hours", isOn: flexibleBinding)
-            if value != -1 {
-                StudyDurationInput(title: title, minutes: $value, maximumMinutes: 1440)
-            } else {
-                Text("Study can use up to 24 hours, within your configured free windows.").font(.caption).foregroundStyle(.secondary)
+        List {
+            Section {
+                if minutes != -1 {
+                    DurationControl(minutes: $minutes, maximum: 1440, step: 15, presets: [30, 60, 90, 120, 180])
+                        .listRowBackground(Color.clear)
+                }
+                Toggle("No daily limit", isOn: noLimit).tint(Palette.accent).foregroundStyle(Palette.text2)
+                    .listRowBackground(Color.clear)
+                note("Includes time already recorded.")
+            } header: {
+                Text("Daily budget").foregroundStyle(Palette.text2)
             }
-        }.padding(.vertical, 5)
+            Section {
+                ForEach($windows) { $window in WindowLine(window: $window) }
+                    .onDelete { windows.remove(atOffsets: $0) }
+                Button { addWindow() } label: { Label("Add window", systemImage: "plus") }
+                    .foregroundStyle(Palette.accentText)
+                    .listRowBackground(Color.clear)
+                note("Swipe left to remove. Unavailable wins where windows overlap.")
+            } header: {
+                Text("Windows").foregroundStyle(Palette.text2)
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .listRowBackground(Color.clear)
+        .listRowSeparatorTint(Palette.line)
+        .background(Palette.raised)
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.footnote).foregroundStyle(Palette.text3)
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+
+    private func addWindow() {
+        let start = min(1380, windows.map(\.endMinute).max() ?? 960)
+        windows.append(StudyWindow(startMinute: start, endMinute: min(1440, start + 60), level: .focus))
     }
 }
 
-// Native time wheels allow individual minutes, instead of 15-minute increments.
-struct StudyWindowRow: View {
+/// One availability window: level, start, and end on a single line.
+struct WindowLine: View {
     @Binding var window: StudyWindow
-    @State private var anchor = dayStart(Date())
+    private var level: StudyWindowLevel { window.level ?? .focus }
 
-    private var startBinding: Binding<Date> {
+    private func binding(_ keyPath: WritableKeyPath<StudyWindow, Int>, endOfDay: Bool) -> Binding<Date> {
         Binding(
-            get: { clockDate(window.startMinute, on: anchor) },
-            set: {
-                let parts = Calendar.current.dateComponents([.hour, .minute], from: $0)
-                window.startMinute = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
-            }
-        )
-    }
-
-    private var endBinding: Binding<Date> {
-        Binding(
-            get: { clockDate(window.endMinute, on: anchor) },
+            get: { clockDate(window[keyPath: keyPath], on: dayStart(Date())) },
             set: {
                 let parts = Calendar.current.dateComponents([.hour, .minute], from: $0)
                 let total = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
-                window.endMinute = total == 0 ? 1440 : total
+                window[keyPath: keyPath] = endOfDay && total == 0 ? 1440 : total
             }
         )
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Picker("Availability", selection: Binding(get: { window.level ?? .focus }, set: { window.level = $0 })) {
-                ForEach(StudyWindowLevel.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Menu {
+                    Picker("Level", selection: Binding(get: { level }, set: { window.level = $0 })) {
+                        ForEach(StudyWindowLevel.allCases, id: \.self) { option in
+                            Text(option.rawValue).tag(option)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        LevelSwatch(level: level)
+                        Text(level.rawValue).foregroundStyle(Palette.text)
+                        Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Palette.text3)
+                    }
+                    .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Level, \(level.rawValue)")
+                Spacer(minLength: 4)
+                DatePicker("Starts", selection: binding(\.startMinute, endOfDay: false), displayedComponents: .hourAndMinute)
+                    .labelsHidden()
+                Text("to").foregroundStyle(Palette.text3)
+                DatePicker("Ends", selection: binding(\.endMinute, endOfDay: true), displayedComponents: .hourAndMinute)
+                    .labelsHidden()
             }
-            Text((window.level ?? .focus).detail).font(.caption).foregroundStyle(.secondary)
-            DatePicker("From", selection: startBinding, displayedComponents: .hourAndMinute)
-            DatePicker("Until", selection: endBinding, displayedComponents: .hourAndMinute)
             if window.endMinute <= window.startMinute {
-                Text("The end must be after the start.").font(.caption).foregroundStyle(.red)
+                Label("End must be after the start", systemImage: "exclamationmark.circle")
+                    .font(.footnote).foregroundStyle(Palette.overdue)
             }
         }
+        .listRowBackground(Color.clear)
     }
 }
 
-struct WindowsEditor: View {
-    @Binding var windows: [StudyWindow]
+/// Small key for a window level that reads without color: solid, tinted, hatched, outlined.
+struct LevelSwatch: View {
+    let level: StudyWindowLevel
     var body: some View {
-        Section {
-            ForEach($windows) { $window in StudyWindowRow(window: $window) }
-                .onDelete { windows.remove(atOffsets: $0) }
-            Button { windows.append(StudyWindow()) } label: { Label("Add Availability Window", systemImage: "plus") }
-        } header: { Text("Availability windows") } footer: {
-            Text("Tap a time to choose hours and individual minutes. Swipe a window left to delete it. Midnight as an end time means the end of this day. Split overnight availability across two days. An empty list means no study time. Focus is preferred; Light allows up to 20 minutes a day; Reserve is fallback time. Unavailable always blocks study, even if windows overlap.")
+        let shape = RoundedRectangle(cornerRadius: 4)
+        Group {
+            switch level {
+            case .focus: shape.fill(Palette.accent)
+            case .light: shape.fill(Palette.accentWash.mixed(with: Palette.accent, by: 0.18))
+            case .reserve: ZStack { shape.fill(Palette.raised2); Hatch(spacing: 4).stroke(Palette.lineStrong, lineWidth: 1).clipShape(shape) }
+            case .unavailable: shape.strokeBorder(Palette.lineStrong, style: StrokeStyle(lineWidth: 1.5, dash: [3, 2]))
+            }
         }
+        .frame(width: 14, height: 14)
+        .accessibilityHidden(true)
     }
 }
 
@@ -2012,18 +1117,16 @@ struct WeekdayEditor: View {
         _windows = State(initialValue: (store.data.weeklyWindows ?? AppData.defaultWindows)[index])
     }
     var body: some View {
-        Form {
-            Section("Daily limit") { AvailabilityControl(title: "Study budget", value: $minutes) }
-            WindowsEditor(windows: $windows)
-        }
-        .navigationTitle(title)
-        .toolbar {
-            Button("Save") {
-                store.setWeekly(index, minutes: minutes)
-                store.setWeeklyWindows(index, windows: windows)
-                dismiss()
-            }.disabled(windows.contains { $0.endMinute <= $0.startMinute })
-        }
+        DayScheduleForm(minutes: $minutes, windows: $windows)
+            .navigationTitle("\(title)s")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                Button("Save") {
+                    store.setWeekly(index, minutes: minutes)
+                    store.setWeeklyWindows(index, windows: windows)
+                    dismiss()
+                }.disabled(windows.contains { $0.endMinute <= $0.startMinute })
+            }
     }
 }
 
@@ -2040,16 +1143,20 @@ struct DateScheduleEditor: View {
         _windows = State(initialValue: store.data.windows(on: date))
     }
     var body: some View {
-        Form {
-            Section("Daily limit") { AvailabilityControl(title: "Study budget", value: $minutes) }
-            WindowsEditor(windows: $windows)
-            Section { Button("Remove Override") { store.removeOverride(date); dismiss() } }
-        }
-        .navigationTitle(date.formatted(.dateTime.month().day()))
-        .toolbar {
-            Button("Save") { store.setOverride(date: date, minutes: minutes, windows: windows); dismiss() }
-                .disabled(windows.contains { $0.endMinute <= $0.startMinute })
-        }
+        DayScheduleForm(minutes: $minutes, windows: $windows)
+            .safeAreaInset(edge: .bottom) {
+                if store.data.overrides.contains(where: { sameDay($0.date, date) }) {
+                    Button("Use the usual \(date.formatted(.dateTime.weekday(.wide))) schedule") { store.removeOverride(date); dismiss() }
+                        .buttonStyle(QuietButtonStyle(color: Palette.overdue))
+                        .padding(.bottom, 8)
+                }
+            }
+            .navigationTitle(date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                Button("Save") { store.setOverride(date: date, minutes: minutes, windows: windows); dismiss() }
+                    .disabled(windows.contains { $0.endMinute <= $0.startMinute })
+            }
     }
 }
 
@@ -2063,72 +1170,52 @@ struct AppSettingsView: View {
     @AppStorage("dailyReminderEnabled") private var reminderEnabled = false
     @State private var permission = "Checking…"
     @State private var busy = false
-    @State private var showingAssistant = false
     @State private var message: String?
     private let reminderID = "studyplan.daily-reminder"
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    BrandBanner(title: "Make StudyPlan yours.", subtitle: "Connections, reminders, and privacy.")
-                        .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-                }
-                Section("Local profile") { TextField("Your name", text: $name).textContentType(.givenName) }
-                Section {
-                    LabeledContent("Daily reminder", value: reminderEnabled ? "5:00 PM" : "Off")
-                    LabeledContent("System permission", value: permission)
-                    Button(reminderEnabled ? "Turn Off Reminder" : "Enable Daily Reminder") {
-                        Task { await changeReminder() }
-                    }.disabled(busy)
-                    Button("Open iPhone Settings") {
+        StudyForm {
+            Section {
+                TextField("Your name", text: $name).textContentType(.givenName)
+                Toggle("Daily reminder at 5 PM", isOn: Binding(
+                    get: { reminderEnabled },
+                    set: { _ in Task { await changeReminder() } }
+                ))
+                .tint(Palette.accent)
+                .disabled(busy)
+                if permission == "Blocked" {
+                    Button("Allow notifications in iPhone Settings") {
                         if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                     }
-                } header: { Text("Notifications") } footer: {
-                    Text("A daily reminder at 5 PM, using your device's local time.")
+                    .foregroundStyle(Palette.accentText)
                 }
-                Section("Canvas & planning") {
-                    NavigationLink("AI Connection") { AIConnectionView() }
-                    NavigationLink("Connect Canvas calendar") { CanvasConnectionView(store: store) }
-                    Button("Open assistant") { showingAssistant = true }
-                }
-                Section("Accounts") {
-                    NavigationLink("Accounts & Connections") {
-                        List {
-                            Section("Local profile") { Text("Your data is stored on this device. No sign-in is required.") }
-                            Section("Google Calendar & Tasks") {
-                                Text("Coming later")
-                                Text("Google syncing and multiple accounts are not implemented.").foregroundStyle(.secondary)
-                            }
-                        }.navigationTitle("Accounts")
-                    }
-                }
-                Section("Home-screen widget") {
-                    Text("The widget shows the next task and remaining study time. It uses the separate widget extension and shared App Group.")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                }
-                Section("Help & privacy") {
-                    NavigationLink("Privacy Policy") { PrivacyInfoView() }
-                    Button("Contact Support") {
-                        if let url = URL(string: "mailto:karthikkammari5@gmail.com?subject=StudyPlan%20Support") {
-                            openURL(url) { accepted in
-                                if !accepted { message = "Email karthikkammari5@gmail.com. No email app is configured." }
-                            }
+            }
+            Section {
+                NavigationLink("Canvas calendar") { CanvasConnectionView(store: store) }
+                NavigationLink("Assistant connection") { AIConnectionView() }
+            }
+            Section {
+                NavigationLink("Privacy") { PrivacyInfoView() }
+                Button("Contact support") {
+                    if let url = URL(string: "mailto:karthikkammari5@gmail.com?subject=StudyPlan%20Support") {
+                        openURL(url) { accepted in
+                            if !accepted { message = "Email karthikkammari5@gmail.com. No email app is configured." }
                         }
                     }
-                    Text("karthikkammari5@gmail.com").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                 }
+                .foregroundStyle(Palette.text)
+            } footer: {
+                Text("Your plan is stored on this iPhone. No account needed.")
             }
-            .sheet(isPresented: $showingAssistant) { SmartPlannerView(store: store) }
-            .navigationTitle("Settings")
-            .task { await refreshPermission() }
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .active { Task { await refreshPermission() } }
-            }
-            .alert("StudyPlan", isPresented: Binding(
-                get: { message != nil }, set: { if !$0 { message = nil } }
-            )) { Button("OK", role: .cancel) { message = nil } } message: { Text(message ?? "") }
         }
+        .navigationTitle("Settings")
+        .task { await refreshPermission() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await refreshPermission() } }
+        }
+        .alert("StudyPlan", isPresented: Binding(
+            get: { message != nil }, set: { if !$0 { message = nil } }
+        )) { Button("OK", role: .cancel) { message = nil } } message: { Text(message ?? "") }
     }
 
     @MainActor
@@ -2180,29 +1267,33 @@ struct AppSettingsView: View {
 }
 
 struct PrivacyInfoView: View {
+    private let points: [(String, String, String)] = [
+        ("iphone", "Stays on this iPhone", "Classes, deadlines, topics, study time, availability, timer state, and settings are stored on this device. Device or iCloud backups may include them."),
+        ("square.grid.2x2", "Widget", "The widget reads a short summary shared through an App Group on this iPhone."),
+        ("calendar", "Canvas", "Imports contact your school's Canvas server using your private feed link, kept in the Keychain. Imported deadlines stay on this iPhone."),
+        ("mic", "Voice and screenshots", "Speech and text recognition run on this iPhone. Images and recordings are not saved."),
+        ("network", "Online assistant", "Only when turned on: your request, up to four recent requests, class names, date, and time zone go to your Cloudflare Worker and its hosted AI model. Schedule details and screenshot text only if you allow them. Study logs, keys, and feed links never reach the model."),
+        ("lock.shield", "Processing", "The Worker does not log or store prompts. Cloudflare's own policies cover its processing, and Clear only removes the conversation on this iPhone."),
+        ("trash", "Deleting", "Delete items in their editor. Deleting the app removes its data, but Keychain keys and the widget summary can remain, so disconnect Canvas and the assistant first."),
+    ]
     var body: some View {
-        List {
-            Section("This prototype") {
-                Text("StudyPlan stores your name, classes, colors, deadlines, topics, confidence ratings, availability, study records, daily plan snapshots, assignment completion dates, timer state, and reminder preferences locally.")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                ForEach(points, id: \.1) { point in
+                    HStack(alignment: .top, spacing: 14) {
+                        Image(systemName: point.0).foregroundStyle(Palette.text3).frame(width: 24)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(point.1).font(.headline).foregroundStyle(Palette.text)
+                            Text(point.2).font(.subheadline).foregroundStyle(Palette.text2).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                Text("No ads or analytics. Reminders use iOS notifications. Contact support only sends what you write.").font(.footnote).foregroundStyle(Palette.text3)
             }
-            Section("Sharing") {
-                Text("Canvas imports contact your school’s Canvas server using a private calendar feed stored in the iOS Keychain. Imported deadlines and events remain on your device. No Google connection, advertising, or analytics is included.")
-                Text("If configured, the widget receives a local summary through a shared App Group. Device or iCloud backups may include app data.")
-            }
-            Section("Voice and scheduling") {
-                Text("Voice transcription uses supported on-device English speech recognition. If you enable Online AI, your request transcript, calendar names and IDs, current date, and time zone are sent to your Cloudflare Worker and hosted AI model. Raw study logs, credentials, and feed links are not sent to the model. The new Assistant can optionally send upcoming events, checklist tasks, today’s sessions, timer status, and today’s budget after you enable schedule context. Online conversations include up to four recent user requests. Conversation display history is held in memory and Clear removes it; provider processing cannot be undone by Clear. The Worker script does not log or store prompts; Cloudflare processing is governed by its service policies. Basic commands stay local. Temporary recordings are not saved by this app.")
-            }
-            Section("Screenshot imports") {
-                Text("Selected images are read with on-device text recognition. This app does not save the image. If you choose online interpretation, the selected extracted text and calendar names are sent to your configured assistant. Review and correct the proposed deadline before saving.")
-            }
-            Section("Notifications and support") {
-                Text("Reminders use the device's notification system. Contact Support opens your email app. Only information you choose to send is emailed.")
-                Text("karthikkammari5@gmail.com").textSelection(.enabled)
-            }
-            Section("Deleting data") {
-                Text("Delete individual events in their editor. Use Canvas → Disconnect and AI Connection → Disconnect to remove their respective secrets from the Keychain, which may survive reinstalling the app. Deleting the app removes its local app data. Backups are managed in system settings. The widget's shared summary is stored separately while an installed member of the App Group remains.")
-            }
-        }.navigationTitle("Privacy Policy").navigationBarTitleDisplayMode(.inline)
+            .padding(.horizontal, 24).padding(.vertical, 12)
+        }
+        .background(Palette.raised)
+        .studySheet("Privacy")
     }
 }
 
@@ -2316,7 +1407,7 @@ struct WeekCalendarGrid: View {
                     }
                 }.frame(height: 440)
             }
-        }.background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+        }
     }
 }
 
@@ -2510,35 +1601,46 @@ struct CanvasConnectionView: View {
     @State private var showingImport = false
     @State private var message: String?
     var body: some View {
-        Form {
-            Section("Eanes Canvas") {
-                Link("Open Canvas Calendar", destination: URL(string: "https://eanes.instructure.com/calendar")!)
-                Text("On the Canvas website, open Calendar, then Calendar Feed. Copy the private feed link and paste it below. Keep it private, like a password.")
+        StudyForm {
+            if connected {
+                Section {
+                    Label("Connected", systemImage: "checkmark.shield").foregroundStyle(Palette.text)
+                    Button("Review new deadlines") { showingImport = true }
+                        .foregroundStyle(Palette.accentText)
+                }
+            }
+            Section {
                 SecureField("Private calendar feed link", text: $feed)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                Button(connected ? "Replace connection" : "Save connection") {
+                Button(connected ? "Replace link" : "Connect") {
                     do {
                         let url = try CanvasCalendarFeed.validatedURL(feed)
                         try CanvasFeedSecret.save(url.absoluteString)
-                        connected = true
+                        withAnimation { connected = true }
                         feed = ""
                     } catch { message = error.localizedDescription }
-                }.disabled(feed.isEmpty)
-                if connected {
-                    Label("Calendar connected", systemImage: "checkmark.shield").foregroundStyle(.green)
-                    Button("Refresh & review deadlines") { showingImport = true }
-                    Button("Disconnect", role: .destructive) { CanvasFeedSecret.remove(); connected = false; feed = "" }
+                }
+                .foregroundStyle(feed.isEmpty ? Palette.text3 : Palette.accentText)
+                .disabled(feed.isEmpty)
+                Link("Open Canvas calendar", destination: URL(string: "https://eanes.instructure.com/calendar")!)
+                    .foregroundStyle(Palette.text2)
+            } header: {
+                Text(connected ? "Change link" : "Connect").foregroundStyle(Palette.text2)
+            } footer: {
+                Text("In Canvas, open Calendar, then Calendar Feed, and copy the link. Keep it private like a password. You review everything before it's saved.")
+                    .foregroundStyle(Palette.text3)
+            }
+            if connected {
+                Section {
+                    Button("Disconnect", role: .destructive) { CanvasFeedSecret.remove(); withAnimation { connected = false }; feed = "" }
                 }
             }
-            Section("What is imported") {
-                Text("The feed exposes posted calendar events and assignment deadlines, not every item in Canvas. Canvas To Do items are excluded. Dates, event types, calendars, and study goals are reviewed before saving. A quiz due date may differ from its actual start time.")
-                Text("Full Canvas account syncing needs a school-approved OAuth application. This version uses the official calendar feed and does not accept API access tokens.").font(.caption).foregroundStyle(.secondary)
-            }
-        }.navigationTitle("Canvas")
-            .sheet(isPresented: $showingImport) { CanvasImportView(store: store, replanAfterImport: true) }
-            .alert("Canvas", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
-                Button("OK") { message = nil }
-            } message: { Text(message ?? "") }
+        }
+        .studySheet("Canvas")
+        .sheet(isPresented: $showingImport) { CanvasImportView(store: store, replanAfterImport: true) }
+        .alert("Canvas", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("OK") { message = nil }
+        } message: { Text(message ?? "") }
     }
 }
 
@@ -2564,18 +1666,18 @@ struct CanvasImportView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            StudyForm {
                 Section {
-                    Text("Review Canvas dates").font(.headline)
-                    Text("Check every event's type and time. Test and quiz titles are suggestions; their Canvas date may be a submission deadline. Select the correct calendar and enter a study goal.").font(.caption).foregroundStyle(.secondary)
-                    if loading { ProgressView("Loading calendar…") }
-                    if let error { Text(error).foregroundStyle(.red) }
-                    if loaded && items.isEmpty { Text("No supported events found in this calendar feed.") }
-                    if skipped > 0 { Text("Skipped \(skipped) entries with missing or unsupported dates, recurrence, or cancellation. Check Canvas for these items.").font(.caption).foregroundStyle(.orange) }
-                    if !loading && !imported { Button("Refresh feed") { Task { await load() } } }
+                    if loading { HStack { ProgressView(); Text("Reading your Canvas calendar").foregroundStyle(Palette.text2) } }
+                    if let error { Label(error, systemImage: "exclamationmark.circle").foregroundStyle(Palette.overdue) }
+                    if loaded && items.isEmpty && error == nil { Text("Nothing new in your Canvas calendar.").foregroundStyle(Palette.text2) }
+                    if skipped > 0 { Text("Skipped \(skipped) items without a usable date. Check Canvas for those.").font(.footnote).foregroundStyle(Palette.text3) }
                     if imported {
-                        Label(replanAfterImport ? "Selected items saved and your plan updated" : "Selected items saved. Tap Replan in Tasks to update today.", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                        Button("View this week's plan") { showingWeek = true }
+                        Label(replanAfterImport ? "Saved and your plan is updated" : "Saved", systemImage: "checkmark.circle").foregroundStyle(Palette.text)
+                        Button("See your week") { showingWeek = true }.foregroundStyle(Palette.accentText)
+                    } else if !loading {
+                        Text("Check each item's type and time. A quiz's Canvas date can be its due date, not when it starts.")
+                            .font(.footnote).foregroundStyle(Palette.text3)
                     }
                 }
                 if !imported {
@@ -2583,23 +1685,22 @@ struct CanvasImportView: View {
                         CanvasReviewRow(store: store, item: $item)
                     }
                 }
-                Section {
-                    Text("Importing updates matching Canvas items without duplicating them. Items absent from the feed are kept. Refresh manually to get changes; background account syncing is not included.").font(.caption).foregroundStyle(.secondary)
-                }
             }
-            .navigationTitle("Canvas Import").navigationBarTitleDisplayMode(.inline)
+            .studySheet("Review Canvas")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    if !imported { Button("Import") { apply() }.disabled(!valid || loading || store.data.focus != nil) }
+                ToolbarItem(placement: .cancellationAction) { Button(imported ? "Done" : "Cancel") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) {
+                    if !imported && !loading { Button("Refresh") { Task { await load() } } }
                 }
             }
+            .modifier(CanvasImportAction(show: !imported, count: items.filter(\.selected).count,
+                                         disabled: !valid || loading || store.data.focus != nil, action: apply))
             .task { if !loaded { await load() } }
-            .sheet(isPresented: $showingWeek) { WeeklyOverview(store: store) }
+            .sheet(isPresented: $showingWeek) { WeekSheet(store: store) }
         }
+        .studySheetPresentation()
     }
 
-    @MainActor
     private func load() async {
         loading = true
         error = nil
@@ -2652,28 +1753,43 @@ struct CanvasImportView: View {
     }
 }
 
+private struct CanvasImportAction: ViewModifier {
+    let show: Bool
+    let count: Int
+    let disabled: Bool
+    let action: () -> Void
+    func body(content: Content) -> some View {
+        if show { content.primaryAction(count == 1 ? "Import 1 item" : "Import \(count) items", disabled: disabled, action: action) }
+        else { content }
+    }
+}
+
 struct CanvasReviewRow: View {
     @ObservedObject var store: StudyStore
     @Binding var item: CanvasFeedItem
     var body: some View {
         Section {
-            Toggle(item.title, isOn: $item.selected).font(.headline)
+            Toggle(isOn: $item.selected) {
+                Text(item.title).font(.body.weight(.semibold)).foregroundStyle(Palette.text)
+            }
+            .tint(Palette.accent)
             if item.selected {
                 Picker("Type", selection: $item.kind) {
                     ForEach(DeadlineKind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
-                CalendarSelector(calendars: store.data.classes, selection: $item.calendarID, noneTitle: "Canvas (default)")
-                DatePicker(item.kind == .assignment ? "Due" : "Confirm start", selection: $item.date, displayedComponents: [.date, .hourAndMinute])
+                .pickerStyle(.segmented)
+                CalendarSelector(calendars: store.data.classes, selection: $item.calendarID, noneTitle: "Canvas")
+                DatePicker(item.kind == .assignment ? "Due" : "Starts", selection: $item.date, displayedComponents: [.date, .hourAndMinute])
                 if item.dateOnly {
-                    Text("Canvas provided a date without a time. Choose a time above and confirm it below; midnight is only the initial value.").font(.caption).foregroundStyle(.orange)
-                    Toggle("I checked this date and time", isOn: $item.timeReviewed)
+                    Toggle("Time checked", isOn: $item.timeReviewed).tint(Palette.accent)
+                    Text("Canvas gave a date without a time. Set the time, then check it.")
+                        .font(.footnote).foregroundStyle(Palette.accentText)
                 }
                 if item.kind.needsStudy {
-                    StudyDurationInput(title: "Total study goal", minutes: $item.studyMinutes, maximumMinutes: 12000)
+                    DurationControl(minutes: $item.studyMinutes, maximum: 12000, step: 15, presets: [30, 60, 90, 120, 180])
                 }
                 if item.kind == .event {
                     DatePicker("Ends", selection: Binding(get: { item.endDate ?? item.date }, set: { item.endDate = $0 }), displayedComponents: [.date, .hourAndMinute])
-                    Text("This interval blocks study availability.").font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
@@ -2919,11 +2035,6 @@ enum VoiceCommandParser {
     }
 }
 
-struct SmartPlannerView: View {
-    @ObservedObject var store: StudyStore
-    var body: some View { StudyAssistantView(store: store, embedded: false) }
-}
-
 struct VoiceEventReview: View {
     @ObservedObject var store: StudyStore
     let draft: VoiceEventDraft
@@ -2963,112 +2074,61 @@ struct VoiceEventReview: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("What you said") { Text(draft.original).font(.subheadline) }
-                Section("Check the details") {
-                    ForEach(draft.notes, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
-                    TextField("Name", text: $title, axis: .vertical).lineLimit(1...8)
+            StudyForm {
+                Section {
+                    Text("\u{201C}\(draft.original)\u{201D}").font(.subheadline).foregroundStyle(Palette.text2)
+                    ForEach(draft.notes, id: \.self) { Text($0).font(.footnote).foregroundStyle(Palette.text3) }
+                }
+                Section {
                     Picker("Type", selection: $kind) {
                         ForEach(DeadlineKind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
+                    .pickerStyle(.segmented)
+                    TextField("Name", text: $title, axis: .vertical).lineLimit(1...4).font(.title3.weight(.semibold))
                     CalendarSelector(calendars: store.data.classes, selection: $calendarID)
                     DatePicker(kind == .assignment ? "Due" : "Starts", selection: $date, displayedComponents: [.date, .hourAndMinute])
                     if kind == .event {
                         DatePicker("Ends", selection: $endDate, displayedComponents: [.date, .hourAndMinute])
-                        if endDate <= date { Text("Choose an end time after the start.").font(.caption).foregroundStyle(.orange) }
+                        if endDate <= date { Text("End after the start.").font(.footnote).foregroundStyle(Palette.overdue) }
                     }
-                    if kind.needsStudy { StudyDurationInput(title: "Total study goal", minutes: $minutes, maximumMinutes: 12000) }
-                    Toggle("I checked the date and time", isOn: $dateConfirmed)
-                    if date <= Date() { Text("Choose a future date and time for this new item.").font(.caption).foregroundStyle(.orange) }
+                    if kind.needsStudy { DurationControl(minutes: $minutes, maximum: 12000, step: 15, presets: [30, 60, 90, 120, 180]) }
+                    Toggle("Date and time checked", isOn: $dateConfirmed).tint(Palette.accent)
+                    if date <= Date() { Text("Pick a time in the future.").font(.footnote).foregroundStyle(Palette.overdue) }
                 }
                 if calendarID == nil {
-                    Section("Or create a calendar") {
-                        TextField("Calendar name", text: $newCalendar)
+                    Section {
+                        TextField("New class name", text: $newCalendar)
                         ClassColorChooser(selection: $color)
-                        Button("Create calendar") {
+                        Button("Add class") {
                             store.addClass(name: newCalendar, color: color)
                             calendarID = store.data.classes.last?.id
-                        }.disabled(newCalendar.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
+                        }
+                        .foregroundStyle(Palette.accentText)
+                        .disabled(newCalendar.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    } header: { Text("Or add a class").foregroundStyle(Palette.text2) }
                 }
                 if let event = candidate {
-                    Section("Study plan preview") {
+                    Section {
                         let plan = store.preview(event)
                         ForEach(0..<7, id: \.self) { offset in
                             let day = dayAdding(offset, to: dayStart(Date()))
                             let total = plan.blocks.filter { sameDay($0.date, day) }.reduce(0) { $0 + $1.minutes }
-                            LabeledContent(day.formatted(.dateTime.weekday().month().day()), value: minutesLabel(total))
+                            LabeledContent(sameDay(day, Date()) ? "Today" : day.formatted(.dateTime.weekday(.wide)), value: total == 0 ? "Free" : shortMinutes(total))
                         }
-                        ForEach(plan.warnings, id: \.self) { Text($0).font(.caption).foregroundStyle(.orange) }
-                        if kind == .event { Text("Your plan will avoid this activity's start-to-end interval.").font(.caption) }
-                    }
+                        ForEach(plan.warnings, id: \.self) { Text($0).font(.footnote).foregroundStyle(Palette.accentText) }
+                    } header: { Text("Your week with this").foregroundStyle(Palette.text2) }
                 }
-            }.navigationTitle("Review Event").navigationBarTitleDisplayMode(.inline)
-                .onChange(of: date) { _, _ in dateConfirmed = false }
-                .onChange(of: endDate) { _, _ in dateConfirmed = false }
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Save & Plan") {
-                            guard let event = candidate else { return }
-                            store.upsert(event); store.replan(); onSave(event.id); dismiss()
-                        }.disabled(candidate == nil || store.data.focus != nil)
-                    }
-                }
+            }
+            .studySheet("Check the details")
+            .onChange(of: date) { _, _ in dateConfirmed = false }
+            .onChange(of: endDate) { _, _ in dateConfirmed = false }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .primaryAction("Save and plan", disabled: candidate == nil || store.data.focus != nil) {
+                guard let event = candidate else { return }
+                store.upsert(event); store.replan(); onSave(event.id); dismiss()
+            }
         }
-    }
-}
-
-struct VoicePlanReview: View {
-    @ObservedObject var store: StudyStore
-    @Environment(\.dismiss) private var dismiss
-    @State private var applied = false
-    @State private var previous: FrozenDay?
-    @State private var previousDirty: Bool?
-    var body: some View {
-        let plan = applied ? store.plan() : Planner.compute(data: store.data, preserveToday: false)
-        NavigationStack {
-            List {
-                Section {
-                    Text(applied ? "Your plan is updated" : "Review your new plan").font(.headline)
-                    Text("Uses your remaining study goals, free windows, daily budgets, and timed activities. The scheduler reports goals that cannot fit.").font(.caption).foregroundStyle(.secondary)
-                }
-                ForEach(0..<7, id: \.self) { offset in
-                    let day = dayAdding(offset, to: dayStart(Date()))
-                    Section(day.formatted(.dateTime.weekday(.wide).month().day())) {
-                        let blocks = plan.blocks.filter { sameDay($0.date, day) }
-                        if blocks.isEmpty { Text("No study sessions").foregroundStyle(.secondary) }
-                        ForEach(blocks) { block in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(store.event(block.eventID)?.title ?? "Study")
-                                Text(block.date.formatted(date: .omitted, time: .shortened) + " · " + minutesLabel(block.minutes)).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-                if !plan.warnings.isEmpty { Section("Fit check") { ForEach(plan.warnings, id: \.self) { Text($0).foregroundStyle(.orange) } } }
-                if applied {
-                    Section {
-                        Button("Undo this replan") {
-                            store.data.frozenDay = previous
-                            store.data.replanNeeded = previousDirty
-                            store.save(); applied = false
-                        }.disabled(store.data.focus != nil)
-                    }
-                }
-            }.navigationTitle("Weekly Plan").navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
-                    ToolbarItem(placement: .confirmationAction) {
-                        if !applied {
-                            Button("Apply Plan") {
-                                previous = store.data.frozenDay; previousDirty = store.data.replanNeeded
-                                store.replan(); applied = true
-                            }.disabled(store.data.focus != nil)
-                        }
-                    }
-                }
-        }
+        .studySheetPresentation()
     }
 }
 
@@ -3212,37 +2272,48 @@ struct AIConnectionView: View {
     @State private var connected = StudyPlanAISecret.read() != nil
     @State private var message: String?
     var body: some View {
-        Form {
-            Section("StudyPlan assistant") {
-                Text("studyplan-assistant.karthikkammari5.workers.dev").font(.caption).textSelection(.enabled)
-                SecureField("Cloudflare connection key", text: $key)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                Button(connected ? "Replace connection key" : "Save connection key") {
-                    do {
-                        try StudyPlanAISecret.save(key)
-                        connected = true; enabled = true; key = ""
-                        message = "Connection key saved securely. Test a request in the voice planner."
-                    } catch { message = error.localizedDescription }
-                }.disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).count < 32)
-                if connected {
-                    Toggle("Use online AI", isOn: $enabled)
-                    Button("Disconnect", role: .destructive) {
-                        StudyPlanAISecret.remove(); connected = false; enabled = false; key = ""
-                    }
+        StudyForm {
+            if connected {
+                Section {
+                    Toggle("Use online understanding", isOn: $enabled).tint(Palette.accent)
+                } footer: {
+                    Text("When on, your request, up to four recent requests, class names, date, and time zone go to your Cloudflare Worker and its hosted AI model. Schedule details are sent only if you allow them in the assistant's options.")
+                        .foregroundStyle(Palette.text3)
                 }
             }
-            Section("Information sent when enabled") {
-                Text("Each request sends your typed request or voice transcript, calendar names and IDs, today's date, and time zone to your Cloudflare Worker and its hosted AI model. Optional Assistant schedule context includes saved event titles and dates, checklist tasks, today’s sessions, active timer ID, and today’s budget. This is off by default. Up to four recent user requests are also sent in online conversations. Canvas feed links, account credentials, and raw study logs are not included.")
-                Text("Your connection key is sent only to your Worker for authentication, not to the model. It is stored in the iOS Keychain. Turning off online AI uses basic local commands.").font(.caption).foregroundStyle(.secondary)
+            Section {
+                SecureField("Connection key", text: $key)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                Button(connected ? "Replace key" : "Connect") {
+                    do {
+                        try StudyPlanAISecret.save(key)
+                        withAnimation { connected = true }; enabled = true; key = ""
+                        message = "Connected. Try a question in Ask."
+                    } catch { message = error.localizedDescription }
+                }
+                .foregroundStyle(Palette.accentText)
+                .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).count < 32)
+            } header: {
+                Text(connected ? "Change key" : "Connect").foregroundStyle(Palette.text2)
+            } footer: {
+                Text("The key is stored in the Keychain and only sent to your assistant server. Without it, Ask still answers schedule questions on this iPhone.")
+                    .foregroundStyle(Palette.text3)
             }
-            Section("Free-tier limits") {
-                Text("Cloudflare's daily allowance is shared by every device using this Worker. Keep the hosting account on Workers Free. If the allowance is exhausted, use Basic commands or the manual event editor.")
-                Text("This private prototype uses a shared connection key. Before public release, add individual user authentication and server-side per-user request limits.").font(.caption).foregroundStyle(.secondary)
+            if connected {
+                Section {
+                    Button("Disconnect", role: .destructive) {
+                        StudyPlanAISecret.remove(); withAnimation { connected = false }; enabled = false; key = ""
+                    }
+                } footer: {
+                    Text("Every device using this Worker shares one Cloudflare daily allowance and one connection key. When the allowance runs out, Ask answers on this iPhone.")
+                        .foregroundStyle(Palette.text3)
+                }
             }
-        }.navigationTitle("AI Connection")
-            .alert("StudyPlan", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
-                Button("OK") { message = nil }
-            } message: { Text(message ?? "") }
+        }
+        .studySheet("Assistant connection")
+        .alert("StudyPlan", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("OK") { message = nil }
+        } message: { Text(message ?? "") }
     }
 }
 
@@ -3267,67 +2338,13 @@ enum StudyInsights {
     }
 }
 
-struct StudyInsightsView: View {
-    @ObservedObject var store: StudyStore
-    @Environment(\.dismiss) private var dismiss
-    @State private var proposed: Int = 60
-    @State private var choosingDays = false
-    @State private var days: Set<Int> = Set(1...5)
-    @State private var applied = false
-    var body: some View {
-        let history = StudyInsights.loggedDays(store.data)
-        NavigationStack {
-            Form {
-                Section {
-                    Text("A plan that matches your pace.").font(.title2.bold())
-                    Text("Insights use recorded minutes over the last 28 completed days. They do not change test goals or assume you studied when no time was recorded.").font(.subheadline).foregroundStyle(.secondary)
-                }
-                Section("Your usual study day") {
-                    LabeledContent("Days with recorded study", value: "\(history.count)")
-                    if !history.isEmpty {
-                        LabeledContent("Typical recorded time", value: minutesLabel(StudyInsights.median(history.map { $0.1 })))
-                        let planned = (store.data.dailySnapshots ?? []).filter { snapshot in history.contains { sameDay($0.0, snapshot.date) } }
-                        if !planned.isEmpty { LabeledContent("Typical first planned time", value: minutesLabel(StudyInsights.median(planned.map(\.plannedMinutes)))) }
-                    }
-                }
-                if let suggested = StudyInsights.suggestion(store.data) {
-                    Section("Try a realistic daily budget") {
-                        Text("You usually record about \(minutesLabel(suggested)) on days when you study. You can try that as a daily budget, then adjust it to your needs.")
-                        StudyDurationInput(title: "Proposed daily budget", minutes: $proposed)
-                        Toggle("Choose days to update", isOn: $choosingDays)
-                        if choosingDays {
-                            ForEach(0..<7, id: \.self) { index in
-                                Toggle(Calendar.current.weekdaySymbols[index], isOn: Binding(get: { days.contains(index) }, set: { if $0 { days.insert(index) } else { days.remove(index) } }))
-                            }
-                            Button("Apply to selected days") {
-                                for index in days { store.setWeekly(index, minutes: proposed) }
-                                applied = true
-                            }.disabled(days.isEmpty || store.data.focus != nil)
-                        }
-                        if applied { Text("Budgets updated. Your remaining study sessions update automatically in Today.").font(.caption) }
-                    }.onAppear { if !applied { proposed = suggested } }
-                } else {
-                    Section { Text("Record study on at least three different days to get a budget suggestion. Today's unfinished day is excluded.").foregroundStyle(.secondary) }
-                }
-                Section("Recent recorded days") {
-                    ForEach(history.reversed(), id: \.0) { day, minutes in
-                        LabeledContent(day.formatted(date: .abbreviated, time: .omitted), value: minutesLabel(minutes))
-                    }
-                }
-                Section {
-                    Text("These are suggestions from your logs, not measurements of how fast you learn. Unlogged study, busy weeks, and incomplete records can affect them. You choose every change.").font(.caption).foregroundStyle(.secondary)
-                }
-            }.navigationTitle("Study Insights").navigationBarTitleDisplayMode(.inline)
-                .toolbar { Button("Done") { dismiss() } }
-        }
-    }
-}
-
 struct WeeklyReviewView: View {
     @ObservedObject var store: StudyStore
     @Environment(\.dismiss) private var dismiss
     @State private var weekOffset = 0
     @State private var showingUpcoming = false
+    @State private var showingInsights = false
+
     var body: some View {
         let currentWeek = Calendar.current.dateInterval(of: .weekOfYear, for: Date())?.start ?? dayStart(Date())
         let start = dayAdding(weekOffset * 7, to: currentWeek)
@@ -3340,51 +2357,94 @@ struct WeeklyReviewView: View {
             guard event.kind == .assignment, event.assignmentDone, let date = event.assignmentCompletedAt else { return false }
             return date >= start && date < end
         }.count
-        NavigationStack {
-            List {
-                Section {
-                    HStack {
-                        Button { weekOffset -= 1 } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }.accessibilityLabel("Previous week")
-                        Spacer()
-                        Text(start.formatted(.dateTime.month().day()) + " – " + dayAdding(6, to: start).formatted(.dateTime.month().day())).font(.headline)
-                        Spacer()
-                        Button { weekOffset += 1 } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }.accessibilityLabel("Next week").disabled(weekOffset >= 0)
-                    }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 130))], spacing: 12) {
-                        PlannerMetric(title: "Recorded study", value: minutesLabel(total), icon: "clock")
-                        PlannerMetric(title: "Assignments checked off", value: "\(completed)", icon: "checkmark.circle")
-                    }
-                }.listRowBackground(Color.clear)
-                Section("Day by day") {
-                    ForEach(0..<7, id: \.self) { offset in
-                        let day = dayAdding(offset, to: start)
-                        let actual = records.filter { sameDay($0.date, day) }.reduce(0) { $0 + $1.minutes }
-                        let goal = snapshots.first { sameDay($0.date, day) }?.plannedMinutes
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(day.formatted(.dateTime.weekday(.wide))).font(.headline)
-                            Text("\(minutesLabel(actual)) recorded" + (goal.map { " · \(minutesLabel($0)) first planned" } ?? " · no plan snapshot"))
-                                .font(.subheadline).foregroundStyle(.secondary)
-                            if let goal, goal > 0 {
-                                ProgressView(value: Double(min(actual, goal)), total: Double(goal))
-                                    .accessibilityLabel("Recorded study compared with first plan")
-                                    .accessibilityValue("\(actual) of \(goal) minutes")
-                            }
-                        }.padding(.vertical, 6)
-                    }
-                }
-                Section("Reflect and adjust") {
-                    if planned > 0 { Text("\(minutesLabel(total)) recorded against \(minutesLabel(planned)) in saved first plans. Replans can change the target; this is a reference, not a score.") }
-                    Text("Which days felt overloaded? Could shorter sessions or different free windows make next week easier?")
-                    NavigationLink("Study-time insights") { StudyInsightsView(store: store) }
-                    Button("Preview upcoming workload") { showingUpcoming = true }
-                }
-                Section {
-                    Text("Plan snapshots and assignment completion dates start with this update. Older study logs are included, but older completed assignments without a timestamp are not counted. Undoing completion removes it from this review.").font(.caption).foregroundStyle(.secondary)
-                }
-            }.listStyle(.insetGrouped).navigationTitle("Weekly Review").navigationBarTitleDisplayMode(.inline)
-                .toolbar { Button("Done") { dismiss() } }
-                .sheet(isPresented: $showingUpcoming) { WeeklyOverview(store: store) }
+        let days = (0..<7).map { offset -> (Date, Int, Int?) in
+            let day = dayAdding(offset, to: start)
+            let actual = records.filter { sameDay($0.date, day) }.reduce(0) { $0 + $1.minutes }
+            return (day, actual, snapshots.first { sameDay($0.date, day) }?.plannedMinutes)
         }
+        let scale = max(1, days.map { max($0.1, $0.2 ?? 0) }.max() ?? 1)
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 28) {
+                    HStack {
+                        CircleIconButton(systemImage: "chevron.left", label: "Previous week") { weekOffset -= 1 }
+                        Spacer()
+                        Text("\(start.formatted(.dateTime.month(.abbreviated).day())) to \(dayAdding(6, to: start).formatted(.dateTime.month(.abbreviated).day()))")
+                            .font(.headline).monospacedDigit().foregroundStyle(Palette.text)
+                        Spacer()
+                        CircleIconButton(systemImage: "chevron.right", label: "Next week") { weekOffset += 1 }
+                            .disabled(weekOffset >= 0).opacity(weekOffset >= 0 ? 0.4 : 1)
+                    }
+                    HStack(alignment: .firstTextBaseline, spacing: 32) {
+                        stat(shortMinutes(total), planned > 0 ? "of \(shortMinutes(planned)) planned" : "recorded")
+                        stat("\(completed)", completed == 1 ? "assignment done" : "assignments done")
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        PanelHeading("Day by day")
+                        ForEach(Array(days.enumerated()), id: \.offset) { index, item in
+                            if index > 0 { Hairline() }
+                            dayRow(day: item.0, actual: item.1, goal: item.2, scale: scale)
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 10) {
+                        PanelHeading("Looking back")
+                        Text("Which days felt heavy? Shorter sessions or different free windows can make next week easier.")
+                            .font(.body).foregroundStyle(Palette.text2).fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: 20) {
+                            Button("Study insights") { showingInsights = true }.buttonStyle(QuietButtonStyle(color: Palette.accentText))
+                            Button("Next week's load") { showingUpcoming = true }.buttonStyle(QuietButtonStyle(color: Palette.accentText))
+                        }
+                    }
+                    Text("A reference, not a score. Replans can change the plan, so the first plan of each day is what's compared.")
+                        .font(.footnote).foregroundStyle(Palette.text3).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 24).padding(.vertical, 12)
+            }
+            .scrollIndicators(.hidden)
+            .background(Palette.raised)
+            .navigationTitle("Weekly review").navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Palette.raised, for: .navigationBar)
+            .toolbar { Button("Done") { dismiss() } }
+            .sheet(isPresented: $showingUpcoming) { WeekSheet(store: store) }
+            .sheet(isPresented: $showingInsights) { StudyInsightsView(store: store) }
+        }
+        .presentationBackground(Palette.raised)
+        .preferredColorScheme(.dark)
+    }
+
+    private func stat(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.system(size: 34, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(Palette.text)
+            Text(label).font(.subheadline).foregroundStyle(Palette.text2)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func dayRow(day: Date, actual: Int, goal: Int?, scale: Int) -> some View {
+        HStack(spacing: 12) {
+            Text(day.formatted(.dateTime.weekday(.abbreviated)))
+                .font(.body.weight(.semibold))
+                .foregroundStyle(sameDay(day, Date()) ? Palette.accentText : Palette.text)
+                .frame(width: 44, alignment: .leading)
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Palette.raised3)
+                    if let goal, goal > 0 {
+                        Capsule().fill(Palette.text3).frame(width: proxy.size.width * CGFloat(goal) / CGFloat(scale))
+                    }
+                    Capsule().fill(Palette.text).frame(width: proxy.size.width * CGFloat(actual) / CGFloat(scale))
+                }
+                .frame(height: 8).frame(maxHeight: .infinity)
+            }
+            .frame(height: 16)
+            .accessibilityHidden(true)
+            Text(goal.map { "\(actual) of \($0)" } ?? "\(actual) min")
+                .font(.subheadline).monospacedDigit().foregroundStyle(Palette.text3)
+                .frame(minWidth: 72, alignment: .trailing)
+        }
+        .frame(minHeight: 48)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(day.formatted(.dateTime.weekday(.wide))), \(actual) minutes recorded\(goal.map { " of \($0) first planned" } ?? "")")
     }
 }
 
@@ -3418,6 +2478,15 @@ enum ScreenshotTextReader {
     }
 }
 
+private struct ScreenshotReviewAction: ViewModifier {
+    let show: Bool
+    let disabled: Bool
+    let action: () -> Void
+    func body(content: Content) -> some View {
+        if show { content.primaryAction("Review details", disabled: disabled, action: action) } else { content }
+    }
+}
+
 struct ScreenshotImportView: View {
     @ObservedObject var store: StudyStore
     @Environment(\.dismiss) private var dismiss
@@ -3431,56 +2500,74 @@ struct ScreenshotImportView: View {
     @State private var draft: VoiceEventDraft?
     @State private var showingConnection = false
     var body: some View {
+        let lines = fullText.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        let chosen = selectedText.components(separatedBy: "\n")
         NavigationStack {
-            Form {
+            StudyForm {
                 Section {
-                    Label("Turn a screenshot into a deadline", systemImage: "text.viewfinder").font(.headline)
-                    Text("Text recognition runs on your device. Choose one assignment or test from the extracted text, correct any mistakes, then review the details before saving.").font(.subheadline).foregroundStyle(.secondary)
-                    PhotosPicker(selection: $photo, matching: .images) { Label("Choose screenshot", systemImage: "photo") }.frame(minHeight: 44).disabled(busy)
-                    if busy { ProgressView("Reading…") }
-                    if let message { Text(message).font(.subheadline) }
-                }
-                if !fullText.isEmpty {
-                    Section("Extracted lines · tap to select") {
-                        ForEach(Array(fullText.components(separatedBy: "\n").enumerated()), id: \.offset) { _, line in
-                            Button {
-                                if selectedText.isEmpty { selectedText = line }
-                                else if !selectedText.components(separatedBy: "\n").contains(line) { selectedText += "\n" + line }
-                            } label: {
-                                Label(line, systemImage: selectedText.components(separatedBy: "\n").contains(line) ? "checkmark.circle.fill" : "plus.circle")
-                                    .foregroundStyle(.primary).frame(minHeight: 44, alignment: .leading)
-                            }.disabled(busy)
-                        }
+                    PhotosPicker(selection: $photo, matching: .images) {
+                        Label(fullText.isEmpty ? "Choose a screenshot" : "Choose another", systemImage: "photo")
+                            .foregroundStyle(Palette.accentText)
                     }
-                    Section("Text to import") {
-                        TextEditor(text: $selectedText).frame(minHeight: 150).accessibilityLabel("Selected screenshot text, editable").disabled(busy)
-                        Text("\(selectedText.count)/1,800 characters for AI. Include the assignment name, class, and date if shown.").font(.caption).foregroundStyle(.secondary)
-                        Button("Clear selection") { selectedText = "" }.disabled(busy)
-                        Picker("Default type for manual review", selection: $kind) {
+                    .disabled(busy)
+                    if busy { HStack { ProgressView(); Text("Reading text").foregroundStyle(Palette.text2) } }
+                    if let message { Text(message).foregroundStyle(Palette.text2) }
+                } footer: {
+                    Text("Text is read on this iPhone. The image isn't saved.").foregroundStyle(Palette.text3)
+                }
+                if !lines.isEmpty {
+                    Section {
+                        ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                            let picked = chosen.contains(line)
+                            Button {
+                                if picked { selectedText = chosen.filter { $0 != line }.joined(separator: "\n") }
+                                else { selectedText = selectedText.isEmpty ? line : selectedText + "\n" + line }
+                            } label: {
+                                HStack(alignment: .top, spacing: 10) {
+                                    Image(systemName: picked ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(picked ? Palette.accent : Palette.lineStrong)
+                                        .contentTransition(.symbolEffect(.replace))
+                                    Text(line).foregroundStyle(Palette.text).multilineTextAlignment(.leading)
+                                }
+                                .frame(minHeight: 44, alignment: .leading)
+                            }
+                            .disabled(busy)
+                        }
+                    } header: { Text("Tap the lines about one deadline").foregroundStyle(Palette.text2) }
+                    Section {
+                        TextEditor(text: $selectedText).frame(minHeight: 110)
+                            .scrollContentBackground(.hidden)
+                            .accessibilityLabel("Selected text, editable").disabled(busy)
+                        Picker("Type", selection: $kind) {
                             ForEach(DeadlineKind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                         }
-                    }
-                    Section {
+                        .pickerStyle(.segmented)
                         if onlineAI {
-                            Text("Interpretation sends only your selected text, calendar names, local date, and time zone to your online assistant. The image stays on this device.").font(.caption).foregroundStyle(.secondary)
-                            Button("Interpret selected text with AI") { Task { await interpret() } }
+                            Button("Fill in with the assistant") { Task { await interpret() } }
+                                .foregroundStyle(Palette.accentText)
                                 .disabled(busy || selectedText.isEmpty || selectedText.count > 1800 || store.data.focus != nil)
                         } else {
-                            Button("Set up online interpretation") { showingConnection = true }
+                            Button("Set up the assistant") { showingConnection = true }
+                                .foregroundStyle(Palette.accentText)
                         }
-                        Button("Review manually") {
-                            draft = VoiceEventDraft(original: selectedText, kind: kind, calendarID: nil,
-                                title: selectedText.components(separatedBy: "\n").first ?? "", date: nil, endDate: nil, studyMinutes: nil,
-                                notes: ["Text was read from your screenshot. Choose the correct calendar and deadline; no date or time has been assumed."])
-                        }.disabled(busy || selectedText.isEmpty || store.data.focus != nil)
+                    } header: { Text("Selected text").foregroundStyle(Palette.text2) } footer: {
+                        Text(!onlineAI ? "The assistant can fill in the details for you." : selectedText.count > 1800 ? "Too long for the assistant. Remove \(selectedText.count - 1800) characters." : "The assistant only receives the selected text, class names, date, and time zone.")
+                            .foregroundStyle(Palette.text3)
                     }
                 }
-            }.navigationTitle("Screenshot Import").navigationBarTitleDisplayMode(.inline)
-                .toolbar { Button("Done") { dismiss() } }
-                .onChange(of: photo) { _, item in Task { await read(item) } }
-                .sheet(item: $draft) { item in VoiceEventReview(store: store, draft: item) { _ in message = "Saved. Your study plan is updated."; selectedText = "" } }
-                .sheet(isPresented: $showingConnection) { NavigationStack { AIConnectionView() } }
+            }
+            .studySheet("Import screenshot")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+            .modifier(ScreenshotReviewAction(show: !selectedText.isEmpty, disabled: busy || store.data.focus != nil) {
+                draft = VoiceEventDraft(original: selectedText, kind: kind, calendarID: nil,
+                    title: selectedText.components(separatedBy: "\n").first ?? "", date: nil, endDate: nil, studyMinutes: nil,
+                    notes: ["Read from your screenshot. Pick the class and date; nothing was assumed."])
+            })
+            .onChange(of: photo) { _, item in Task { await read(item) } }
+            .sheet(item: $draft) { item in VoiceEventReview(store: store, draft: item) { _ in message = "Saved. Your plan is updated."; selectedText = "" } }
+            .sheet(isPresented: $showingConnection) { NavigationStack { AIConnectionView() }.studySheetPresentation() }
         }
+        .studySheetPresentation()
     }
     @MainActor private func read(_ item: PhotosPickerItem?) async {
         guard let item else { return }
@@ -3498,37 +2585,9 @@ struct ScreenshotImportView: View {
             let text = "Create one assignment, test, quiz, or activity from the following screenshot text. Leave missing dates or times unknown and ask for study goals when needed:\n" + selectedText
             switch try await StudyPlanOnlineAI.request(text, calendars: store.data.classes) {
             case .add(let item): draft = item
-            case .help(let question): message = question + " You can edit the selected text or review manually."
-            default: message = "Choose text for one assignment, quiz, test, or activity, or use manual review."
+            case .help(let question): message = question + " Edit the selected text or tap Review details."
+            default: message = "Pick the lines for one deadline, or tap Review details."
             }
         } catch { message = error.localizedDescription }
     }
 }
-
-
-struct ChecklistTaskEditor: View {
-    @ObservedObject var store: StudyStore
-    @Environment(\.dismiss) private var dismiss
-    @State private var title = ""
-    @State private var classID: UUID?
-    var body: some View {
-        NavigationStack {
-            Form {
-                TextField("Task name", text: $title, axis: .vertical).lineLimit(2...8)
-                CalendarSelector(calendars: store.data.classes, selection: $classID, noneTitle: "Personal · no calendar")
-                Text("Checklist tasks appear only in Today. They have no deadline or study time.").font(.caption).foregroundStyle(.secondary)
-            }.navigationTitle("New Checklist Task").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        if store.data.checklistTasks == nil { store.data.checklistTasks = [] }
-                        store.data.checklistTasks?.append(ChecklistTask(classID: classID, title: title.trimmingCharacters(in: .whitespacesAndNewlines)))
-                        store.save(); dismiss()
-                    }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }
-        }
-    }
-}
-

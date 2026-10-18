@@ -1,6 +1,7 @@
 import SwiftUI
 import Foundation
 import AVFoundation
+import Combine
 
 struct AssistantChatMessage: Identifiable {
     let id = UUID()
@@ -183,127 +184,212 @@ enum StudyAssistantOnline {
     }
 }
 
+/// The Ask conversation, owned by Home so leaving Ask keeps the chat, a pending proposal, and Undo.
+@MainActor
+final class AssistantConversation: ObservableObject {
+    @Published var messages: [AssistantChatMessage] = []
+    @Published var pending: StudyAssistantAction?
+    @Published var pendingText = ""
+    @Published var lastAdded: UUID?
+}
+
 struct StudyAssistantView: View {
     @ObservedObject var store: StudyStore
-    var embedded = true
+    @ObservedObject var conversation: AssistantConversation
+    var listenOnAppear = false
+    /// Listening on open is a one-time request; reappearing after the timer must not reopen the mic.
+    @State private var listenRequestHandled = false
     @StateObject private var speech = PlannerSpeech()
-    @Environment(\.dismiss) private var dismiss
     @AppStorage("useOnlineStudyPlanAI") private var online = false
     @AppStorage("assistantShareSchedule") private var shareContext = false
     @AppStorage("assistantSpeakAnswers") private var speakAnswers = false
     @State private var speaker = AVSpeechSynthesizer()
-    @State private var messages: [AssistantChatMessage] = []
+    private var messages: [AssistantChatMessage] { get { conversation.messages } nonmutating set { conversation.messages = newValue } }
     @State private var text = ""
     @State private var busy = false
-    @State private var pending: StudyAssistantAction?
-    @State private var pendingText = ""
-    @State private var confirm = false
+    private var pending: StudyAssistantAction? { get { conversation.pending } nonmutating set { conversation.pending = newValue } }
+    private var pendingText: String { get { conversation.pendingText } nonmutating set { conversation.pendingText = newValue } }
     @State private var draft: VoiceEventDraft?
     @State private var planReview = false
     @State private var canvas = false
     @State private var canvasReplan = true
     @State private var connection = false
-    @State private var week = false
-    @State private var lastAdded: UUID?
-    private let examples = ["What should I study next?", "What's due soon?", "Plan my week", "Start my study timer", "Pause my timer", "Review my progress"]
+    private var lastAdded: UUID? { get { conversation.lastAdded } nonmutating set { conversation.lastAdded = newValue } }
+    @FocusState private var typing: Bool
+    private let examples = ["What should I study next?", "Plan my week", "What's due soon?", "Start my study timer", "Review my progress"]
+
     var body: some View {
-        NavigationStack {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Image(systemName: "sparkles").font(.title).foregroundStyle(Brand.accent)
-                            Text("A little clarity for your day.").font(.largeTitle.bold())
-                            Text("Ask about your plan, manage tasks, or control a study session.").foregroundStyle(.secondary)
-                            HStack {
-                                Label(online ? "Online AI" : "On device", systemImage: online ? "network" : "iphone")
-                                Spacer()
-                                Button("Options") { connection = true }
-                            }.font(.subheadline)
-                        }.padding(22).background(Brand.surface, in: RoundedRectangle(cornerRadius: 24))
-                        if messages.isEmpty {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 145))], spacing: 10) {
-                                ForEach(examples, id: \.self) { example in
-                                    Button { text = example; Task { await send() } } label: {
-                                        Text(example).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
-                                            .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading).padding(12)
-                                            .background(Brand.surface, in: RoundedRectangle(cornerRadius: 16))
-                                    }.buttonStyle(.plain).disabled(busy)
-                                }
-                            }
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Text(online
+                         ? "Online mode. Your words go to the StudyPlan assistant; schedule questions still answer on this iPhone."
+                         : "Answers come from your plan on this iPhone. Nothing changes until you confirm.")
+                        .font(.subheadline).foregroundStyle(Palette.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                    ForEach(messages) { message in
+                        bubble(message).id(message.id)
+                    }
+                    if busy {
+                        ProgressView().tint(Palette.text2).accessibilityLabel("Working on your request")
+                    }
+                    if let pending { ProposalView(store: store, action: pending, detail: pendingText, onConfirm: apply, onDecline: decline) }
+                    if let warning = speech.message { Text(warning).font(.footnote).foregroundStyle(Palette.text3) }
+                    if let lastAdded, store.event(lastAdded) != nil {
+                        Button("Undo last added event") {
+                            store.deleteEvent(lastAdded); store.replan(); self.lastAdded = nil; reply("Removed the last event and updated your plan.")
                         }
-                        ForEach(messages) { message in
-                            HStack {
-                                if message.user { Spacer(minLength: 36) }
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text(message.user ? "You" : "StudyPlan").font(.caption.weight(.semibold)).foregroundStyle(message.user ? .white.opacity(0.8) : Brand.accent)
-                                    Text(message.text).textSelection(.enabled).foregroundStyle(message.user ? .white : .primary)
-                                }.padding(16).background(message.user ? Brand.ink : Brand.surface, in: RoundedRectangle(cornerRadius: 20))
-                                if !message.user { Spacer(minLength: 12) }
-                            }.id(message.id).accessibilityElement(children: .combine)
-                        }
-                        if busy { ProgressView("Thinking…").padding() }
-                        if let warning = speech.message { Text(warning).font(.caption).foregroundStyle(.secondary) }
-                        if let lastAdded, store.event(lastAdded) != nil {
-                            Button("Undo last added event", role: .destructive) {
-                                store.deleteEvent(lastAdded); store.replan(); self.lastAdded = nil; reply("Removed the last event and updated your plan.")
-                            }.disabled(store.data.focus != nil)
-                        }
-                        Color.clear.frame(height: 1).id("bottom")
-                    }.padding(20)
-                }.background(Brand.background)
-                    .onChange(of: messages.count) { _, _ in withAnimation { proxy.scrollTo("bottom", anchor: .bottom) } }
-            }
-            .safeAreaInset(edge: .bottom) {
-                VStack(spacing: 8) {
-                    if speech.recording { Label("Listening · tap the microphone to stop", systemImage: "waveform").font(.caption).foregroundStyle(Brand.accent) }
-                    HStack(alignment: .bottom, spacing: 12) {
-                        Button {
-                            speaker.stopSpeaking(at: .immediate)
-                            if speech.recording { speech.stop() } else { Task { await speech.start() } }
-                        } label: { Image(systemName: speech.recording ? "stop.circle.fill" : "mic.fill").font(.title3).frame(width: 44, height: 44) }
-                            .accessibilityLabel(speech.recording ? "Stop voice input" : "Speak to StudyPlan").disabled(busy)
-                        TextField("Ask StudyPlan…", text: $text, axis: .vertical).lineLimit(1...5).disabled(busy)
-                        Button { Task { await send() } } label: { Image(systemName: "arrow.up.circle.fill").font(.title).frame(width: 44, height: 44) }
-                            .accessibilityLabel("Send request").disabled(busy || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }.padding(10).background(Brand.surface, in: RoundedRectangle(cornerRadius: 22))
-                    Text("Schedule questions stay local. Changes are confirmed before applying.").font(.caption2).foregroundStyle(.secondary)
-                }.padding(.horizontal, 16).padding(.vertical, 10).background(.regularMaterial)
-            }
-            .navigationTitle("Assistant").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Clear") { messages = []; text = ""; speaker.stopSpeaking(at: .immediate) }.disabled(busy)
+                        .buttonStyle(QuietButtonStyle(color: Palette.overdue))
+                        .disabled(store.data.focus != nil)
+                    }
+                    Color.clear.frame(height: 1).id("bottom")
                 }
-                if !embedded { ToolbarItem(placement: .topBarLeading) { Button("Done") { dismiss() } } }
+                .padding(.horizontal, 20).padding(.top, 12)
             }
-            .onChange(of: speech.transcript) { _, value in text = value }
-            .onDisappear { speech.stop(); speaker.stopSpeaking(at: .immediate) }
-            .sheet(item: $draft) { value in
-                VoiceEventReview(store: store, draft: value) { id in lastAdded = id; reply("Saved your event and updated the study plan.") }
-            }
-            .sheet(isPresented: $planReview) { VoicePlanReview(store: store) }
-            .sheet(isPresented: $canvas) { CanvasImportView(store: store, replanAfterImport: canvasReplan) }
-            .sheet(isPresented: $week) { WeeklyOverview(store: store) }
-            .sheet(isPresented: $connection) {
-                NavigationStack {
-                    Form {
-                        Picker("Understanding", selection: $online) { Text("On device").tag(false); Text("Online AI").tag(true) }
-                        NavigationLink("AI Connection") { AIConnectionView() }
-                        Toggle("Share schedule context with AI", isOn: $shareContext)
-                        Text("Online requests send your words, up to four recent requests you typed or spoke, calendar names, date, and time zone. Optional context also sends upcoming event titles/dates, unfinished checklist tasks, today's sessions, timer status, and today's budget to your Cloudflare assistant. No Canvas credentials or private feed links are sent.").font(.caption).foregroundStyle(.secondary)
-                        Toggle("Read replies aloud", isOn: $speakAnswers)
-                        Text("Replies use the iPhone's speech voice. Tap the microphone to ask a follow-up; always-on listening is not used.").font(.caption).foregroundStyle(.secondary)
-                        Button("Open weekly overview") { connection = false; week = true }
-                    }.navigationTitle("Assistant options").toolbar { Button("Done") { connection = false } }
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: messages.count) { _, _ in withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) } }
+            .onChange(of: pending == nil) { _, _ in withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) } }
+        }
+        .background(Palette.canvas)
+        .safeAreaInset(edge: .bottom, spacing: 0) { composer }
+        .navigationTitle("Ask").navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Palette.canvas, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button("Assistant options", systemImage: "slider.horizontal.3") { connection = true }
+                    Button("Clear conversation", systemImage: "trash", role: .destructive) {
+                        messages = []; text = ""; pending = nil; speaker.stopSpeaking(at: .immediate)
+                    }
+                    .disabled(busy)
+                } label: {
+                    Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44)
                 }
+                .accessibilityLabel("Assistant options")
             }
-            .confirmationDialog("Confirm assistant action", isPresented: $confirm, titleVisibility: .visible) {
-                Button("Apply") { apply() }
-                Button("Cancel", role: .cancel) { pending = nil; reply("Cancelled. Nothing changed.") }
-            } message: { Text(pendingText) }
+        }
+        .task {
+            guard listenOnAppear, !listenRequestHandled else { return }
+            listenRequestHandled = true
+            if !speech.recording { await speech.start() }
+        }
+        .onChange(of: speech.transcript) { _, value in text = value }
+        .onDisappear { speech.stop(); speaker.stopSpeaking(at: .immediate) }
+        .sheet(item: $draft) { value in
+            VoiceEventReview(store: store, draft: value) { id in lastAdded = id; reply("Saved your event and updated the study plan.") }
+        }
+        .sheet(isPresented: $planReview) { VoicePlanReview(store: store) }
+        .sheet(isPresented: $canvas) { CanvasImportView(store: store, replanAfterImport: canvasReplan) }
+        .sheet(isPresented: $connection) {
+            NavigationStack {
+                StudyForm {
+                    Section {
+                        Picker("Understanding", selection: $online) { Text("On this iPhone").tag(false); Text("Online").tag(true) }
+                            .pickerStyle(.segmented)
+                        if online {
+                            Toggle("Share today's schedule", isOn: $shareContext).tint(Palette.accent)
+                        }
+                    } footer: {
+                        Text(online
+                             ? "Online sends your words, up to four recent requests, class names, date, and time zone. Sharing adds upcoming deadlines, to-dos, today's sessions, timer status, and today's budget."
+                             : "Schedule questions and simple commands are handled on this iPhone.")
+                            .foregroundStyle(Palette.text3)
+                    }
+                    Section {
+                        Toggle("Read replies aloud", isOn: $speakAnswers).tint(Palette.accent)
+                        NavigationLink("Assistant connection") { AIConnectionView() }
+                    }
+                }
+                .studySheet("Assistant options")
+                .toolbar { Button("Done") { connection = false } }
+            }
+            .studySheetPresentation()
         }
     }
+
+    @ViewBuilder private func bubble(_ message: AssistantChatMessage) -> some View {
+        if message.user {
+            Text(message.text)
+                .font(.body).foregroundStyle(Palette.text)
+                .textSelection(.enabled)
+                .padding(.horizontal, 15).padding(.vertical, 11)
+                .background(Palette.raised3, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20))
+                .frame(maxWidth: 290, alignment: .trailing)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .accessibilityLabel("You said: \(message.text)")
+        } else {
+            Text(message.text)
+                .font(.body).foregroundStyle(Palette.text)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var composer: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if messages.isEmpty || !busy {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(examples, id: \.self) { example in
+                            Button(example) { text = example; Task { await send() } }
+                                .buttonStyle(FilterButtonStyle(selected: false))
+                                .disabled(busy)
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                }
+                .scrollIndicators(.hidden)
+            }
+            if speech.recording {
+                Label("Listening. Tap Stop when you're done.", systemImage: "waveform")
+                    .font(.footnote).foregroundStyle(Palette.accentText).padding(.horizontal, 20)
+            }
+            HStack(alignment: .bottom, spacing: 10) {
+                TextField("Type a question", text: $text, axis: .vertical)
+                    .lineLimit(1...5)
+                    .font(.body).foregroundStyle(Palette.text)
+                    .focused($typing)
+                    .submitLabel(.send)
+                    .onSubmit { Task { await send() } }
+                    .padding(.horizontal, 16).padding(.vertical, 12)
+                    .frame(minHeight: 48)
+                    .background(Palette.raised2, in: RoundedRectangle(cornerRadius: 24))
+                    .disabled(busy)
+                if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || speech.recording {
+                    Button {
+                        speaker.stopSpeaking(at: .immediate)
+                        if speech.recording { speech.stop() } else { Task { await speech.start() } }
+                    } label: {
+                        Label(speech.recording ? "Stop" : "Speak", systemImage: speech.recording ? "stop.fill" : "mic.fill")
+                    }
+                    .buttonStyle(RaisedButtonStyle(tint: speech.recording ? Palette.accentWash : Palette.raised3))
+                    .frame(minHeight: 48)
+                    .disabled(busy)
+                    .accessibilityLabel(speech.recording ? "Stop voice input" : "Speak to StudyPlan")
+                } else {
+                    Button { Task { await send() } } label: {
+                        Image(systemName: "arrow.up").font(.body.weight(.bold))
+                            .foregroundStyle(Palette.onAccent)
+                            .frame(width: 48, height: 48)
+                            .background(Palette.accent, in: Circle())
+                    }
+                    .buttonStyle(PressScaleStyle())
+                    .disabled(busy)
+                    .accessibilityLabel("Send")
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+        .padding(.top, 10).padding(.bottom, 8)
+        .background(Palette.canvas)
+    }
+
+    private func decline() {
+        pending = nil
+        reply("Okay, nothing changed.")
+    }
+
     private func reply(_ value: String) {
         messages.append(.init(text: value, user: false))
         if speakAnswers { speaker.speak(AVSpeechUtterance(string: value)) }
@@ -314,6 +400,7 @@ struct StudyAssistantView: View {
         let request = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !request.isEmpty else { return }
         let history = messages
+        pending = nil
         messages.append(.init(text: request, user: true)); text = ""; busy = true
         defer { busy = false }
         do {
@@ -351,10 +438,9 @@ struct StudyAssistantView: View {
             case .pause: pendingText = "Pause your active timer?"
             case .resume: pendingText = "Resume your paused timer?"
             case .submit: pendingText = "Save whole elapsed minutes and end your active session?"
-            case .budget(let date, let minutes): pendingText = "Set the study budget for \(date.formatted(date: .abbreviated, time: .omitted)) to \(minutesLabel(minutes))? This total includes already recorded study minutes. Your remaining study sessions will update automatically."
+            case .budget(let date, let minutes): pendingText = "Applies to \(date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())) only and includes study already recorded. \(minutes == 0 ? "No study is planned that day." : "Remaining sessions move to fit.")"
             default: break
             }
-            confirm = true
         }
     }
     private func apply() {
@@ -366,13 +452,13 @@ struct StudyAssistantView: View {
             store.data.checklistTasks?.append(ChecklistTask(classID: id, title: title)); store.save(); reply("Added ‘\(title)’ to your checklist.")
         case .completeTask(let id):
             guard let index = store.data.checklistTasks?.firstIndex(where: { $0.id == id }) else { reply("That task no longer exists."); return }
-            store.data.checklistTasks?[index].done = true; store.save(); reply("Checked off the task. You can uncheck it in Today.")
+            store.data.checklistTasks?[index].done = true; store.save(); reply("Checked off the task. Restore it from the done list in Today's checklist.")
         case .completeAssignment(let id):
             guard let event = store.event(id), event.kind == .assignment else { reply("That assignment is no longer available."); return }
             if !event.assignmentDone { store.toggleAssignment(id) }; reply("Marked the assignment finished.")
         case .start(let id):
             guard store.data.focus == nil, let block = store.plan().blocks.first(where: { $0.id == id && sameDay($0.date, Date()) }) else { reply("The session changed or another timer is active. Ask again."); return }
-            store.startTimer(block); reply("Started your study timer. Use the timer bar to open it, or ask me to pause or submit.")
+            store.startTimer(block); store.presentFocusTimer = true; reply("Started your study timer. Ask me to pause or submit it any time.")
         case .pause:
             guard store.data.focus?.runningSince != nil else { reply("No running timer to pause."); return }
             store.toggleTimer(); reply("Paused your timer.")
@@ -386,6 +472,79 @@ struct StudyAssistantView: View {
             guard store.data.focus == nil else { reply("Submit your active timer before changing availability."); return }
             store.setOverride(date: date, minutes: minutes); reply("Updated that day's budget. Your remaining study sessions will update automatically.")
         default: break
+        }
+    }
+}
+
+/// One proposed change, shown in the conversation as a real object the student approves.
+/// Nothing is applied until Confirm.
+struct ProposalView: View {
+    @ObservedObject var store: StudyStore
+    let action: StudyAssistantAction
+    let detail: String
+    let onConfirm: () -> Void
+    let onDecline: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.headline).foregroundStyle(Palette.text)
+            if case .budget(let date, let minutes) = action {
+                let before = store.data.setting(on: date)
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(before == -1 ? "No limit" : shortMinutes(before))
+                        .font(.system(.title3, design: .rounded)).strikethrough()
+                        .foregroundStyle(Palette.text3)
+                        .accessibilityLabel("Was \(minutesLabel(before == -1 ? 1440 : before))")
+                    Image(systemName: "arrow.right").font(.subheadline).foregroundStyle(Palette.text3).accessibilityHidden(true)
+                    Text(shortMinutes(minutes))
+                        .font(.system(size: 36, weight: .semibold, design: .rounded)).monospacedDigit()
+                        .foregroundStyle(Palette.text)
+                        .accessibilityLabel("Becomes \(minutesLabel(minutes))")
+                }
+            }
+            Text(detail).font(.subheadline).foregroundStyle(Palette.text2).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 16) {
+                Button(confirmLabel, action: onConfirm)
+                    .buttonStyle(PrimaryButtonStyle(height: 48, fullWidth: false))
+                Button("Not now", action: onDecline)
+                    .buttonStyle(QuietButtonStyle())
+            }
+            .padding(.top, 4)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.raised2, in: RoundedRectangle(cornerRadius: 24))
+        .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(Palette.lineStrong))
+        .accessibilityElement(children: .contain)
+    }
+
+    private var title: String {
+        switch action {
+        case .budget(let date, _):
+            if sameDay(date, Date()) { return "Today's study budget" }
+            if sameDay(date, dayAdding(1, to: Date())) { return "Tomorrow's study budget" }
+            return "\(date.formatted(.dateTime.weekday(.wide)))'s study budget"
+        case .checklist: return "Add to your checklist"
+        case .completeTask: return "Check off a to-do"
+        case .completeAssignment: return "Mark an assignment done"
+        case .start: return "Start a study session"
+        case .pause: return "Pause the timer"
+        case .resume: return "Resume the timer"
+        case .submit: return "Save and end the session"
+        default: return "Proposed change"
+        }
+    }
+
+    private var confirmLabel: String {
+        switch action {
+        case .budget: return "Confirm change"
+        case .checklist: return "Add to-do"
+        case .completeTask, .completeAssignment: return "Check off"
+        case .start: return "Start timer"
+        case .pause: return "Pause"
+        case .resume: return "Resume"
+        case .submit: return "Save and end"
+        default: return "Confirm"
         }
     }
 }
