@@ -1,6 +1,21 @@
 import SwiftUI
 
 struct CalendarSelector: View {
+    private func option(title: String, color: Color?, colorName: String? = nil, selected: Bool, choose: @escaping () -> Void) -> some View {
+        Button { choose(); choosing = false } label: {
+            HStack(spacing: 12) {
+                Circle().fill(color ?? Palette.raised3).frame(width: 14, height: 14)
+                Text(title).foregroundStyle(Palette.text)
+                Spacer()
+                if selected { Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(Palette.accentText) }
+            }
+            .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(colorName.map { "\(title), \($0)" } ?? title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
     var calendars: [SchoolClass]
     @Binding var selection: UUID?
     var noneTitle: String? = nil
@@ -9,87 +24,30 @@ struct CalendarSelector: View {
     var body: some View {
         Button { choosing = true } label: {
             HStack(spacing: 10) {
-                Text("Calendar").foregroundStyle(.primary)
+                Text("Class").foregroundStyle(Palette.text)
                 Spacer()
                 if let current { Circle().fill(current.color.color).frame(width: 12, height: 12) }
-                Text(current?.name ?? noneTitle ?? "Choose calendar").foregroundStyle(.secondary)
+                Text(current?.name ?? noneTitle ?? "Choose").foregroundStyle(Palette.text2)
                     .multilineTextAlignment(.trailing)
                 Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
             }.frame(minHeight: 44)
         }.buttonStyle(.plain)
-            .accessibilityLabel("Calendar").accessibilityValue(current.map { "\($0.name), \($0.color.name)" } ?? noneTitle ?? "Not selected")
+            .accessibilityLabel("Class").accessibilityValue(current.map { "\($0.name), \($0.color.name)" } ?? noneTitle ?? "Not selected")
             .sheet(isPresented: $choosing) {
                 NavigationStack {
-                    List {
+                    StudyForm {
                         if let noneTitle {
-                            Button { selection = nil; choosing = false } label: {
-                                HStack { Text(noneTitle).foregroundStyle(.primary); Spacer(); if selection == nil { Image(systemName: "checkmark").foregroundStyle(Brand.accent) } }.frame(minHeight: 44)
-                            }.buttonStyle(.plain)
+                            option(title: noneTitle, color: nil, selected: selection == nil) { selection = nil }
                         }
                         ForEach(calendars) { calendar in
-                            Button { selection = calendar.id; choosing = false } label: {
-                                HStack(spacing: 12) {
-                                    Circle().fill(calendar.color.color).frame(width: 18, height: 18)
-                                    Text(calendar.name).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
-                                    Spacer()
-                                    if selection == calendar.id { Image(systemName: "checkmark").foregroundStyle(Brand.accent) }
-                                }.frame(minHeight: 44)
-                            }.buttonStyle(.plain)
-                                .accessibilityLabel("\(calendar.name), \(calendar.color.name)")
-                                .accessibilityAddTraits(selection == calendar.id ? .isSelected : [])
+                            option(title: calendar.name, color: calendar.color.color, colorName: calendar.color.name, selected: selection == calendar.id) { selection = calendar.id }
                         }
-                    }.navigationTitle("Choose calendar").navigationBarTitleDisplayMode(.inline)
-                        .toolbar { Button("Done") { choosing = false } }
+                    }
+                    .studySheet("Class")
+                    .toolbar { Button("Done") { choosing = false } }
                 }
+                .presentationDetents([.medium, .large])
+                .studySheetPresentation()
             }
-    }
-}
-
-struct CompletedTasksView: View {
-    @ObservedObject var store: StudyStore
-    @Environment(\.dismiss) private var dismiss
-    var body: some View {
-        let tasks = (store.data.checklistTasks ?? []).filter { $0.done }
-        let assignments = store.data.events.filter { $0.kind == .assignment && $0.assignmentDone }
-        NavigationStack {
-            List {
-                if tasks.isEmpty && assignments.isEmpty {
-                    ContentUnavailableView("No completed tasks yet", systemImage: "checkmark.circle", description: Text("Completed checklist tasks and assignments will appear here."))
-                }
-                if !tasks.isEmpty {
-                    Section("Checklist") {
-                        ForEach(tasks) { task in
-                            HStack(alignment: .top) {
-                                Button {
-                                    if let index = store.data.checklistTasks?.firstIndex(where: { $0.id == task.id }) {
-                                        store.data.checklistTasks?[index].done = false; store.save()
-                                    }
-                                } label: { Image(systemName: "checkmark.circle.fill").font(.title2).frame(width: 44, height: 44) }
-                                    .buttonStyle(.borderless).accessibilityLabel("Restore \(task.title) to active tasks")
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text(task.title).fixedSize(horizontal: false, vertical: true)
-                                    Text(store.className(task.classID)).font(.caption).foregroundStyle(.secondary)
-                                }.padding(.vertical, 8)
-                            }
-                        }
-                    }
-                }
-                if !assignments.isEmpty {
-                    Section("Assignments") {
-                        ForEach(assignments) { assignment in
-                            HStack(alignment: .top) {
-                                Button { store.toggleAssignment(assignment.id) } label: { Image(systemName: "checkmark.circle.fill").font(.title2).frame(width: 44, height: 44) }
-                                    .buttonStyle(.borderless).accessibilityLabel("Restore \(assignment.title) to active assignments")
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text(assignment.title).fixedSize(horizontal: false, vertical: true)
-                                    Text(store.className(assignment.classID)).font(.caption).foregroundStyle(.secondary)
-                                }.padding(.vertical, 8)
-                            }
-                        }
-                    }
-                }
-            }.navigationTitle("Completed tasks").navigationBarTitleDisplayMode(.inline)
-                .toolbar { Button("Done") { dismiss() } }
-        }
     }
 }

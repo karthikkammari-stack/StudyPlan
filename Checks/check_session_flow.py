@@ -2,9 +2,9 @@ from pathlib import Path
 import tempfile, subprocess
 root=Path(__file__).resolve().parent.parent
 source=(root/'StudyPlan/ContentView.swift').read_text()
-helpers=source[source.index('func minutesLabel'):source.index('struct BrandBanner')]
+helpers=source[source.index('func minutesLabel'):source.index('struct ClassColorChooser')]
 models=source[source.index('struct SchoolClass'):source.index('// MARK: - Widget export')]
-store=source[source.index('final class StudyStore:'):source.index('// MARK: - Main tabs')]
+store=source[source.index('final class StudyStore:'):source.index('// MARK: - Root')]
 def method(name):
     import re
     match=re.search(r'    (?:private )?func '+name+r'\(',store)
