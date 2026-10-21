@@ -35,10 +35,10 @@ struct ReferenceFormSection<Content: View>: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let header { header.font(.caption.weight(.semibold)).foregroundStyle(ReferenceStyle.muted) }
+            if let header { header.font(ReferenceStyle.sectionFont).foregroundStyle(ReferenceStyle.secondary) }
             VStack(alignment: .leading, spacing: 16) { content }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(16)
-                .background(ReferenceStyle.raised.opacity(0.5), in: RoundedRectangle(cornerRadius: 18))
+                .background(ReferenceStyle.raised.opacity(0.7), in: RoundedRectangle(cornerRadius: 16))
             if let footer { footer.font(.caption).foregroundStyle(ReferenceStyle.muted).fixedSize(horizontal: false, vertical: true) }
         }
     }
@@ -61,7 +61,7 @@ struct ReferenceEditorScreen<Content: View>: View {
             HStack {
                 ReferenceCloseButton { dismiss() }.accessibilityLabel(dismissTitle)
                 Spacer()
-                Text(title).font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
+                Text(title).font(.headline).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
             }.padding(.horizontal, 20).padding(.top, 8)
@@ -92,7 +92,7 @@ struct ReferenceReadHeader: ViewModifier {
         content.toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .top, spacing: 0) {
                 HStack(spacing: 12) {
-                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.9))
+                    Text(title).font(.headline).foregroundStyle(.white.opacity(0.92)).accessibilityAddTraits(.isHeader)
                     Spacer()
                     ReferenceCloseButton(action: close)
                 }.padding(.leading, 22).padding(.trailing, 14).padding(.top, 8).padding(.bottom, 6)
@@ -110,9 +110,9 @@ extension View {
 struct ReferenceSecondaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.caption.weight(.semibold)).foregroundStyle(ReferenceStyle.orange)
-            .padding(.horizontal, 12).frame(minHeight: 36)
-            .background(ReferenceStyle.orange.opacity(configuration.isPressed ? 0.16 : 0.08), in: Capsule())
-            .opacity(enabled ? 1 : 0.4)
+        configuration.label.font(.subheadline.weight(.semibold)).foregroundStyle(ReferenceStyle.orangeText)
+            .padding(.horizontal, 16).frame(minHeight: 44)
+            .background(ReferenceStyle.orangeWash.opacity(configuration.isPressed ? 0.7 : 1), in: Capsule())
+            .opacity(enabled ? 1 : 0.4).contentShape(Capsule())
     }
 }

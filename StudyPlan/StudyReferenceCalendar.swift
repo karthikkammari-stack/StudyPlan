@@ -21,128 +21,205 @@ struct FocusWeekView: View {
     private var visibleEvents: [Deadline] { store.data.events.filter { !($0.kind == .assignment && $0.assignmentDone) && (calendarID == nil || $0.classID == calendarID) } }
     private var monthStart: Date { Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: start)) ?? dayStart(start) }
     private var title: String {
-        monthMode ? start.formatted(.dateTime.month(.wide).year()) : start.formatted(.dateTime.month(.abbreviated).day()) + " to " + dayAdding(6, to: start).formatted(.dateTime.day())
+        monthMode ? start.formatted(.dateTime.month(.wide).year()) : start.formatted(.dateTime.month(.abbreviated).day()) + " – " + dayAdding(6, to: start).formatted(.dateTime.day())
+    }
+    private var showingCurrentRange: Bool {
+        monthMode ? Calendar.current.isDate(monthStart, equalTo: Date(), toGranularity: .month) : dayAdding(7, to: start) > Date() && start <= Date()
     }
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                HStack(spacing: 10) {
-                    Text(title).font(.title3.bold()).lineLimit(2)
-                    Spacer(minLength: 0)
-                    Picker("Calendar layout", selection: $monthMode) { Text("Week").tag(false); Text("Month").tag(true) }
-                        .pickerStyle(.segmented).frame(maxWidth: 130)
-                    if !embedded { ReferenceCloseButton { dismiss() } }
-                }.padding(.leading, 20).padding(.trailing, 12).padding(.top, 8)
-                calendarFilters.padding(.top, 8).padding(.bottom, 16)
-                ScrollView {
-                    VStack(spacing: 0) {
-                        if monthMode { monthGrid }
-                        else { ForEach(0..<7, id: \.self) { offset in dayRow(dayAdding(offset, to: start)) } }
-                    }.padding(.horizontal, 20)
-                }
-                .safeAreaInset(edge: .bottom, spacing: 0) { footer }
-            }.background(ReferenceStyle.sheet).toolbar(.hidden, for: .navigationBar).buttonStyle(.plain)
-                .onChange(of: monthMode) { _, _ in start = dayStart(selected) }
-                .sheet(isPresented: $adding) { EventEditor(store: store, initialDate: selected, preferredClass: calendarID) }
-                .sheet(item: $editing) { EventEditor(store: store, initialDate: $0.date, existing: $0) }
-                .sheet(isPresented: $review) { WeeklyReviewView(store: store) }
-                .sheet(isPresented: $canvasImport) { NavigationStack { CanvasConnectionView(store: store) } }
-                .sheet(isPresented: $screenshotImport) { ScreenshotImportView(store: store) }
-                .sheet(isPresented: $hourly) {
-                    NavigationStack {
-                        ScrollView { WeekCalendarGrid(store: store, selectedDay: $selected, entries: calendarEntries) { hourlyEditing = store.event($0.eventID) } }.background(ReferenceStyle.sheet)
-                            .navigationTitle("Hour by hour").navigationBarTitleDisplayMode(.inline).referenceReadHeader("Hour by hour") { hourly = false }
-                            .sheet(item: $hourlyEditing) { EventEditor(store: store, initialDate: $0.date, existing: $0) }
-                    }
-                }
+        // Embedded, the workspace tab supplies the navigation stack, title, Ask, and Settings.
+        if embedded { page } else {
+            NavigationStack {
+                page.navigationTitle("Calendar").navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close") { dismiss() }.buttonStyle(.automatic) } }
+            }
         }
     }
-    private var calendarFilters: some View {
-        ScrollView(.horizontal) {
+    private var page: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                controls.padding(.bottom, 16)
+                if monthMode { monthGrid }
+                else { ForEach(0..<7, id: \.self) { offset in dayRow(dayAdding(offset, to: start), first: offset == 0) } }
+                weekReview.padding(.top, 8)
+            }.padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 28)
+        }.background(embedded ? ReferenceStyle.canvas : ReferenceStyle.sheet).buttonStyle(.plain)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button("Add on " + selected.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()), systemImage: "plus") { adding = true }
+                        Divider()
+                        Button("Import from Canvas", systemImage: "arrow.down.doc") { canvasImport = true }
+                        Button("Import screenshot", systemImage: "text.viewfinder") { screenshotImport = true }
+                    } label: { Label("Add", systemImage: "plus") }
+                        .buttonStyle(.automatic).tint(.primary).accessibilityLabel("Add or import")
+                }
+            }
+            .onChange(of: monthMode) { _, _ in start = monthMode ? firstOfMonth(selected) : dayStart(selected) }
+            .sheet(isPresented: $adding) { EventEditor(store: store, initialDate: selected, preferredClass: calendarID) }
+            .sheet(item: $editing) { EventEditor(store: store, initialDate: $0.date, existing: $0) }
+            .sheet(isPresented: $review) { WeeklyReviewView(store: store) }
+            .sheet(isPresented: $canvasImport) { NavigationStack { CanvasConnectionView(store: store) } }
+            .sheet(isPresented: $screenshotImport) { ScreenshotImportView(store: store) }
+            .sheet(isPresented: $hourly) {
+                NavigationStack {
+                    ScrollView { WeekCalendarGrid(store: store, selectedDay: $selected, entries: calendarEntries) { hourlyEditing = store.event($0.eventID) } }.background(ReferenceStyle.sheet)
+                        .navigationTitle("Hour by hour").navigationBarTitleDisplayMode(.inline).referenceReadHeader("Hour by hour") { hourly = false }
+                        .sheet(item: $hourlyEditing) { EventEditor(store: store, initialDate: $0.date, existing: $0) }
+                }
+            }
+    }
+    private func firstOfMonth(_ date: Date) -> Date {
+        Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: date)) ?? dayStart(date)
+    }
+    /// Layout and filter first, then the range with its own stepping controls.
+    private var controls: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { layoutPicker.frame(maxWidth: 200); Spacer(minLength: 0); filterMenu }
+                VStack(alignment: .leading, spacing: 8) { layoutPicker; filterMenu }
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) { rangeTitle.fixedSize(); Spacer(minLength: 8); stepper }
+                VStack(alignment: .leading, spacing: 4) { rangeTitle; stepper }
+            }
+        }
+    }
+    private var layoutPicker: some View {
+        Picker("Calendar layout", selection: $monthMode) {
+            Text("Week").tag(false)
+            Text("Month").tag(true)
+        }.pickerStyle(.segmented)
+    }
+    private var filterName: String { store.data.classes.first { $0.id == calendarID }?.name ?? "All calendars" }
+    /// View options and filtering, with the active calendar named when filtered.
+    private var filterMenu: some View {
+        Menu {
+            Picker("Show", selection: $calendarID) {
+                Text("All calendars").tag(UUID?.none)
+                ForEach(store.data.classes) { item in
+                    Label { Text(item.name) } icon: { Image(systemName: "circle.fill").foregroundStyle(item.color.color) }.tag(Optional(item.id))
+                }
+            }
+            Section {
+                Toggle("Show study sessions", isOn: $showStudy)
+                Button("Hour by hour", systemImage: "clock") { hourly = true }
+            }
+        } label: {
             HStack(spacing: 6) {
-                filter("All calendars", color: nil, selected: calendarID == nil) { calendarID = nil }
-                ForEach(store.data.classes) { item in filter(item.name, color: item.color.color, selected: calendarID == item.id) { calendarID = item.id } }
-                Menu {
-                    Button("Import from Canvas", systemImage: "arrow.down.doc") { canvasImport = true }
-                    Button("Import screenshot", systemImage: "text.viewfinder") { screenshotImport = true }
-                    Divider()
-                    Toggle("Show session blocks", isOn: $showStudy)
-                    Button("Hour-by-hour view") { hourly = true }
-                    Button("Jump to today") { start = dayStart(Date()); selected = start }
-                    Button("Previous \(monthMode ? "month" : "week")") { move(-1) }
-                    Button("Next \(monthMode ? "month" : "week")") { move(1) }
-                } label: { Image(systemName: "ellipsis").frame(width: 36, height: 36).overlay(Circle().strokeBorder(ReferenceStyle.line)) }.accessibilityLabel("Calendar options")
-            }.padding(.horizontal, 20)
-        }.scrollIndicators(.hidden)
+                if let color = store.data.classes.first(where: { $0.id == calendarID })?.color.color { Circle().fill(color).frame(width: 8, height: 8) }
+                Text(calendarID == nil ? "View" : "View · " + filterName).lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold))
+            }.font(.subheadline.weight(.medium)).foregroundStyle(ReferenceStyle.secondary).frame(minHeight: 44).contentShape(Rectangle())
+        }.accessibilityLabel("Calendars and view options").accessibilityValue(filterName)
     }
-    private func filter(_ name: String, color: Color?, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) { if let color { Circle().fill(color).frame(width: 6, height: 6) }; Text(name).font(.caption.weight(.medium)) }
-                .padding(.horizontal, 12).frame(minHeight: 36)
-                .foregroundStyle(selected ? .black : .white.opacity(0.65))
-                .background(selected ? Color.white.opacity(0.95) : .clear, in: Capsule())
-                .overlay(Capsule().strokeBorder(ReferenceStyle.line))
-        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+    private var rangeTitle: some View {
+        Text(title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
     }
-    private func dayRow(_ date: Date) -> some View {
+    private var stepper: some View {
+        HStack(spacing: 0) {
+            if !showingCurrentRange {
+                Button("Today") { start = monthMode ? firstOfMonth(Date()) : dayStart(Date()); selected = dayStart(Date()) }
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(ReferenceStyle.secondary).frame(minWidth: 44, minHeight: 44).padding(.trailing, 4)
+            }
+            Button { move(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44).contentShape(Rectangle()) }
+                .accessibilityLabel("Previous \(monthMode ? "month" : "week")")
+            Button { move(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44).contentShape(Rectangle()) }
+                .accessibilityLabel("Next \(monthMode ? "month" : "week")")
+        }.font(.body.weight(.semibold)).foregroundStyle(ReferenceStyle.secondary).padding(.trailing, -12)
+    }
+    /// Study time for a day, in words: what's recorded and left today, otherwise planned or free time.
+    private func studySummary(_ date: Date, scheduled: Int, logged: Int) -> String {
+        let capacity = Planner.fullCapacity(data: store.data, on: date)
+        if sameDay(date, Date()) {
+            if logged > 0 { return "\(minutesLabel(logged)) done" + (scheduled > 0 ? " · \(minutesLabel(scheduled)) left" : "") }
+            return scheduled > 0 ? "\(minutesLabel(scheduled)) study" : "No study left"
+        }
+        if scheduled > 0 { return "\(minutesLabel(scheduled)) study" }
+        if date < dayStart(Date()) { return logged > 0 ? "\(minutesLabel(logged)) done" : "" }
+        return capacity > 0 ? "\(minutesLabel(capacity)) free" : "No study time"
+    }
+    /// A day reads as a heading with its study time in words, then its dated items.
+    private func dayRow(_ date: Date, first: Bool = true) -> some View {
         let blocks = visibleBlocks.filter { sameDay($0.date, date) }
         let events = visibleEvents.filter { sameDay($0.date, date) }.sorted { $0.date < $1.date }
         let logged = store.records(on: date).filter { calendarID == nil || store.recordClassID($0) == calendarID }.reduce(0) { $0 + $1.minutes }
         let scheduled = blocks.reduce(0) { $0 + $1.minutes }
-        let capacity = Planner.fullCapacity(data: store.data, on: date)
         let reserve = reserveTime(blocks, day: date)
-        return HStack(alignment: .top, spacing: 16) {
-            VStack(spacing: 6) {
+        let today = sameDay(date, Date())
+        let isSelected = sameDay(date, selected)
+        let summary = studySummary(date, scheduled: scheduled, logged: logged)
+        return VStack(alignment: .leading, spacing: 0) {
+            if !first { ReferenceHairline() }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Button { selected = dayStart(date) } label: {
-                    VStack(spacing: 5) {
-                        Text(date.formatted(.dateTime.weekday(.abbreviated))).font(.caption.weight(.semibold))
-                        Text(date.formatted(.dateTime.day())).font(.title3.weight(.semibold))
-                    }.frame(width: 44).frame(minHeight: 60)
-                        .foregroundStyle(sameDay(date, selected) ? Color.black : sameDay(date, Date()) ? ReferenceStyle.orange : Color.white.opacity(0.85))
-                        .background(sameDay(date, selected) ? ReferenceStyle.orange : .clear, in: RoundedRectangle(cornerRadius: 14))
-                }.buttonStyle(.plain).accessibilityLabel("Select " + date.formatted(date: .complete, time: .omitted))
-                    .accessibilityAddTraits(sameDay(date, selected) ? .isSelected : [])
-            }.frame(width: 44)
-            VStack(alignment: .leading, spacing: 9) {
-                    HStack(spacing: 10) {
-                        GeometryReader { geometry in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(.white.opacity(0.13))
-                                Capsule().fill(reserve > 0 ? ReferenceStyle.orange : .white.opacity(0.5))
-                                    .frame(width: geometry.size.width * CGFloat(min(logged + scheduled, max(1, capacity))) / CGFloat(max(1, capacity)))
-                                if logged > 0 { Capsule().fill(.white.opacity(0.9)).frame(width: geometry.size.width * CGFloat(min(logged, max(1, capacity))) / CGFloat(max(1, capacity))) }
-                            }
-                        }.frame(width: 80, height: 5)
-                        Text((sameDay(date, Date()) ? "\(logged) done, \(scheduled) left" : "\(scheduled) of \(capacity) min") + (reserve > 0 ? ", uses Reserve" : ""))
-                            .font(.caption2).foregroundStyle(reserve > 0 ? ReferenceStyle.orange : ReferenceStyle.muted).fixedSize(horizontal: false, vertical: true)
+                    (textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))) {
+                        (Text(date.formatted(.dateTime.weekday(.abbreviated))).fontWeight(.semibold)
+                         + Text(" " + date.formatted(.dateTime.day())).foregroundColor(ReferenceStyle.secondary))
+                            .font(.headline).monospacedDigit()
+                            .foregroundStyle(today ? ReferenceStyle.orangeText : Color.white.opacity(0.94))
+                        if today { Text("Today").font(.subheadline).foregroundStyle(ReferenceStyle.orangeText) }
+                        if !textSize.isAccessibilitySize { Spacer(minLength: 8) }
+                        VStack(alignment: textSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
+                            if !summary.isEmpty { Text(summary).foregroundStyle(ReferenceStyle.muted) }
+                            if reserve > 0 { Text("Uses Reserve").foregroundStyle(ReferenceStyle.orangeText) }
+                        }.font(.subheadline).monospacedDigit().multilineTextAlignment(textSize.isAccessibilitySize ? .leading : .trailing)
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8).padding(.horizontal, 10)
+                        .background(isSelected ? ReferenceStyle.raised : .clear, in: RoundedRectangle(cornerRadius: 10))
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain).padding(.horizontal, -10)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Select " + date.formatted(date: .complete, time: .omitted))
+                    .accessibilityValue(summary + (reserve > 0 ? ", uses Reserve" : ""))
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 Button { selected = dayStart(date); adding = true } label: {
-                    Image(systemName: "plus").font(.subheadline.weight(.semibold)).frame(width: 44, height: 44)
-                        .foregroundStyle(ReferenceStyle.orange)
-                        .background(ReferenceStyle.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
-                }.buttonStyle(.plain).accessibilityLabel("Add a deadline or event on " + date.formatted(date: .complete, time: .omitted))
-                    }.padding(.top, 2)
-                if events.isEmpty { Text("No deadlines").font(.caption).foregroundStyle(ReferenceStyle.muted) }
+                    Image(systemName: "plus").font(.body.weight(.medium)).foregroundStyle(ReferenceStyle.muted)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }.buttonStyle(.plain).padding(.trailing, -12).padding(.leading, 4)
+                    .accessibilityLabel("Add a deadline or event on " + date.formatted(date: .complete, time: .omitted))
+            }.padding(.top, 8)
+            VStack(alignment: .leading, spacing: 0) {
                 ForEach(events) { event in
-                    Button { editing = event } label: {
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack(alignment: .top, spacing: 10) {
-                                Text(event.title).font(.body.weight(.medium)).multilineTextAlignment(.leading)
-                                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
-                                Image(systemName: "pencil").font(.caption).foregroundStyle(ReferenceStyle.muted).padding(.top, 4)
-                            }
-                            HStack(spacing: 6) {
-                                Circle().fill(store.color(event.classID)).frame(width: 6, height: 6)
-                                Text(store.className(event.classID)).font(.caption).foregroundStyle(ReferenceStyle.muted)
-                            }
-                            Text(event.kind.rawValue + " · " + event.date.formatted(.dateTime.hour().minute())).font(.caption).foregroundStyle(ReferenceStyle.muted)
-                            if let rule = event.repeatRule { Label(rule.frequency.rawValue, systemImage: "repeat").font(.caption).foregroundStyle(ReferenceStyle.muted) }
-                        }.studyListCard()
-                    }.buttonStyle(.plain)
-                    .referenceSwipeDelete(event.title, message: "Removes this event and its study records. Deleted Canvas items stay hidden from automatic imports.", enabled: store.data.focus == nil, surface: ReferenceStyle.raised) { store.deleteEvent(event.id); store.replan() }
+                    Button { editing = event } label: { eventRow(event) }.buttonStyle(.plain)
+                        .referenceSwipeDelete(event.title, message: "Removes this event and its study records. Deleted Canvas items stay hidden from automatic imports.", enabled: store.data.focus == nil, surface: embedded ? ReferenceStyle.canvas : ReferenceStyle.sheet) { store.deleteEvent(event.id); store.replan() }
                 }
-                Rectangle().fill(ReferenceStyle.line).frame(height: 1).padding(.top, 6)
+            }.padding(.bottom, events.isEmpty ? 4 : 8)
+        }
+    }
+    private func eventRow(_ event: Deadline) -> some View {
+        let time = Text(ReferenceStyle.time(event.date)).font(.subheadline).monospacedDigit().foregroundStyle(ReferenceStyle.secondary)
+        return HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Circle().fill(store.color(event.classID)).frame(width: 8, height: 8).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(event.title).font(.body).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 4) {
+                    Text((calendarID == nil ? store.className(event.classID) + " · " : "") + event.kind.rawValue)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let rule = event.repeatRule { Image(systemName: "repeat").accessibilityLabel(rule.frequency.rawValue) }
+                }.font(.subheadline).foregroundStyle(ReferenceStyle.muted)
+                // At accessibility sizes the time joins the stack so the title keeps the full width.
+                if textSize.isAccessibilitySize { time }
             }
-        }.padding(.vertical, 10).frame(minHeight: 72, alignment: .top)
+            if !textSize.isAccessibilitySize { Spacer(minLength: 8); time }
+        }.padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+            .accessibilityElement(children: .combine).accessibilityHint("Edit details")
+    }
+    /// Last week's result, after the days it summarizes.
+    private var weekReview: some View {
+        VStack(spacing: 0) {
+            ReferenceHairline()
+            Button { review = true } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Last week").font(.body)
+                        Text(lastWeekSummary).font(.subheadline).foregroundStyle(ReferenceStyle.muted).monospacedDigit()
+                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    ReferenceDisclosure()
+                }.padding(.vertical, 12).frame(minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Opens the weekly review")
+        }
     }
     private func reserveTime(_ blocks: [StudyBlock], day: Date) -> Int {
         let slots = Planner.freeSlots(data: store.data, on: day).filter { $0.priority == 2 }
@@ -160,61 +237,63 @@ struct FocusWeekView: View {
     }
     private var monthGrid: some View {
         VStack(spacing: 12) {
-            HStack {
-                Button { move(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }.accessibilityLabel("Previous month")
-                Spacer()
-                Button("Today") { start = dayStart(Date()); selected = start }.font(.caption)
-                Spacer()
-                Button { move(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }.accessibilityLabel("Next month")
-            }.foregroundStyle(ReferenceStyle.muted)
-            if textSize.isAccessibilitySize { DatePicker("Choose date", selection: $selected, displayedComponents: .date) }
+            if textSize.isAccessibilitySize {
+                DatePicker("Choose date", selection: $selected, displayedComponents: .date)
+                    .labelsHidden()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             else {
                 let symbols = Calendar.current.veryShortStandaloneWeekdaySymbols
                 let first = Calendar.current.firstWeekday - 1
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7), spacing: 8) {
-                    ForEach(0..<7, id: \.self) { index in Text(symbols[(index + first) % 7]).font(.caption2).foregroundStyle(ReferenceStyle.muted).frame(maxWidth: .infinity) }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7), spacing: 6) {
+                    ForEach(0..<7, id: \.self) { index in Text(symbols[(index + first) % 7]).font(.footnote.weight(.medium)).foregroundStyle(ReferenceStyle.muted).frame(maxWidth: .infinity) }
                     ForEach(monthDates.indices, id: \.self) { index in
                         if let date = monthDates[index] {
+                            let events = visibleEvents.filter { sameDay($0.date, date) }
+                            let isSelected = sameDay(date, selected)
                             Button { selected = date } label: {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(date.formatted(.dateTime.day())).font(.caption.weight(.medium)).foregroundStyle(sameDay(date, selected) ? .black : .white)
-                                        .frame(width: 24, height: 24).background(sameDay(date, selected) ? ReferenceStyle.orange : .clear, in: Circle())
-                                    let events = visibleEvents.filter { sameDay($0.date, date) }
-                                    ForEach(events.prefix(2)) { event in
-                                        Text(event.title).font(.system(size: 8, weight: .medium)).lineLimit(1).padding(.horizontal, 2).frame(maxWidth: .infinity, alignment: .leading)
-                                            .foregroundStyle(store.schoolClass(event.classID)?.color.ink ?? .white).background(store.color(event.classID), in: RoundedRectangle(cornerRadius: 2))
-                                    }
-                                    if events.count > 2 { Text("+\(events.count - 2)").font(.system(size: 8)).foregroundStyle(ReferenceStyle.muted) }
-                                    Spacer(minLength: 0)
-                                }.frame(maxWidth: .infinity, minHeight: 66, alignment: .topLeading)
-                            }.buttonStyle(.plain).accessibilityLabel(date.formatted(date: .complete, time: .omitted))
-                        } else { Color.clear.frame(height: 66) }
+                                // Dots mark deadlines by class; the selected day below lists them by name.
+                                VStack(spacing: 5) {
+                                    Text(date.formatted(.dateTime.day())).font(.callout.weight(sameDay(date, Date()) ? .bold : .regular)).monospacedDigit()
+                                        .foregroundStyle(isSelected ? ReferenceStyle.canvas : sameDay(date, Date()) ? ReferenceStyle.orangeText : Color.white.opacity(0.9))
+                                        .frame(width: 34, height: 34).background(isSelected ? Color.white.opacity(0.94) : .clear, in: Circle())
+                                    HStack(spacing: 3) {
+                                        ForEach(events.prefix(3)) { Circle().fill(store.color($0.classID)).frame(width: 5, height: 5) }
+                                    }.frame(height: 5)
+                                }.frame(maxWidth: .infinity, minHeight: 50).contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                                .accessibilityLabel(date.formatted(date: .complete, time: .omitted))
+                                .accessibilityValue(events.isEmpty ? "" : events.count == 1 ? "1 deadline" : "\(events.count) deadlines")
+                                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        } else { Color.clear.frame(height: 50) }
                     }
                 }
             }
+            ReferenceHairline()
             dayRow(selected)
             if showStudy {
                 ForEach(visibleBlocks.filter { sameDay($0.date, selected) }) { block in
-                    HStack { Text(ReferenceStyle.time(block.date)).font(.caption).foregroundStyle(ReferenceStyle.muted); Text(store.topicName(block) ?? store.event(block.eventID)?.title ?? "Study").font(.subheadline); Spacer(); Text("\(block.minutes) min").font(.caption).foregroundStyle(ReferenceStyle.muted) }.padding(.vertical, 6)
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Image(systemName: "book").font(.footnote).foregroundStyle(ReferenceStyle.muted)
+                            .fixedSize().accessibilityHidden(true)
+                        let time = Text(ReferenceStyle.time(block.date)).font(.subheadline).monospacedDigit().foregroundStyle(ReferenceStyle.secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(store.topicName(block) ?? store.event(block.eventID)?.title ?? "Study").font(.body).fixedSize(horizontal: false, vertical: true)
+                            Text("Study · \(block.minutes) min").font(.subheadline).monospacedDigit().foregroundStyle(ReferenceStyle.muted)
+                            if textSize.isAccessibilitySize { time }
+                        }
+                        if !textSize.isAccessibilitySize { Spacer(minLength: 8); time }
+                    }.padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).accessibilityElement(children: .combine)
                 }
             }
         }
-    }
-    private var footer: some View {
-        HStack(alignment: .center, spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("For " + selected.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())).font(.caption.weight(.semibold)).foregroundStyle(ReferenceStyle.orange)
-                Button { review = true } label: { Text(lastWeekSummary).font(.caption2).foregroundStyle(.white.opacity(0.65)).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading) }.buttonStyle(.plain)
-            }
-            Button("Add item", systemImage: "plus") { adding = true }.buttonStyle(ReferencePrimaryButton())
-        }.padding(.horizontal, 20).padding(.vertical, 14).background(ReferenceStyle.sheet)
     }
     private var lastWeekSummary: String {
         let last = dayAdding(-7, to: dayStart(Date()))
         let recorded = store.data.records.filter { $0.date >= last && $0.date < dayStart(Date()) }.reduce(0) { $0 + $1.minutes }
         let planned = (store.data.dailySnapshots ?? []).filter { $0.date >= last && $0.date < dayStart(Date()) }.reduce(0) { $0 + $1.plannedMinutes }
         let finished = store.data.events.filter { event in event.kind == .assignment && event.assignmentDone && event.assignmentCompletedAt.map { $0 >= last && $0 < dayStart(Date()) } == true }.count
-        return "Last week \(minutesLabel(recorded))" + (planned > 0 ? " of \(minutesLabel(planned)) planned" : " recorded") + ", \(finished) assignments done."
+        return "\(minutesLabel(recorded))" + (planned > 0 ? " of \(minutesLabel(planned)) planned" : " recorded") + " · \(finished) " + (finished == 1 ? "assignment" : "assignments") + " done"
     }
     private func move(_ amount: Int) {
         start = monthMode ? Calendar.current.date(byAdding: .month, value: amount, to: monthStart) ?? start : dayAdding(amount * 7, to: start)

@@ -4107,7 +4107,7 @@ struct ChecklistTaskEditor: View {
                 TextField("What needs doing?", text: $title, axis: .vertical).font(.title.weight(.semibold)).lineLimit(2...8)
                 Text("A simple to-do. No deadline or study estimate needed.").font(.subheadline).foregroundStyle(ReferenceStyle.muted)
                 ReferenceFormSection { CalendarSelector(calendars: store.data.classes, selection: $classID, noneTitle: "Personal · no calendar") }
-                Text("This appears in your task drawer, without adding an event to your calendar.").font(.caption).foregroundStyle(ReferenceStyle.muted)
+                Text("This appears in Tasks, without adding an event to your calendar.").font(.caption).foregroundStyle(ReferenceStyle.muted)
             }
         }
     }
