@@ -1,0 +1,1 @@
+GoogleSignInMark uses the unmodified google.png, google@2x.png and google@3x.png supplied with the existing GoogleSignIn-iOS SDK. Google brand artwork belongs to Google. Source: https://github.com/google/GoogleSignIn-iOS/tree/main/GoogleSignIn/Sources/Resources

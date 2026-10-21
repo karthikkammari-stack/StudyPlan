@@ -13,9 +13,7 @@ Manual planning works without an AI service or Canvas connection. Configure opti
 
 ## Optional backend
 
-`Cloudflare/worker.js` contains the current assistant Worker. It uses a Workers AI binding named `AI` and a Cloudflare secret named `STUDYPLAN_ACCESS_KEY`. Configure secrets privately in Cloudflare, never in source files. The current shared-key setup is intended for private prototype testing; public release needs per-user authentication and usage controls.
-
-GPT is not connected yet. The current backend uses Workers AI. A future GPT API key must remain on the backend and must not be embedded in the iPhone app.
+The staged release backend is `Cloudflare/worker.js`, bundled with `site-pages.js` using `wrangler.jsonc`. It uses Cloudflare Workers AI (Meta Llama), Firebase ID-token verification, and account/network rate-limit bindings. The app requires explicit online-sharing consent. No shared connection key is used by the release candidate. This backend is prepared locally and is not yet verified deployed; see [release handoff](APP_STORE_HANDOFF.md) before activation. GPT is not currently connected.
 
 Canvas import uses an official private calendar feed, with review before importing. It does not provide unrestricted access to a Canvas account.
 

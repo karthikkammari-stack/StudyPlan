@@ -1,0 +1,31 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId}/state/plan {
+      function owner() {
+        return request.auth != null && request.auth.uid == userId;
+      }
+      function deletionMarker() {
+        return request.resource.data.keys().hasOnly(['deleted', 'updatedAt'])
+          && request.resource.data.deleted == true
+          && request.resource.data.updatedAt == request.time;
+      }
+      function validPlan() {
+        return request.resource.data.keys().hasOnly(['payload', 'revision', 'updatedAt'])
+          && request.resource.data.payload is string
+          && request.resource.data.payload.size() <= 900000
+          && request.resource.data.revision is int
+          && request.resource.data.updatedAt == request.time;
+      }
+      allow get: if owner();
+      allow create: if owner() && (deletionMarker()
+        || (validPlan() && request.resource.data.revision == 1));
+      allow update: if owner() && (deletionMarker()
+        || (resource.data.get('deleted', false) != true && validPlan()
+          && request.resource.data.revision == resource.data.revision + 1));
+      // Retain only the retired UID and deletion time, with no study payload.
+      // Old clients cannot remove this marker and recreate the deleted plan.
+      allow delete: if false;
+    }
+  }
+}

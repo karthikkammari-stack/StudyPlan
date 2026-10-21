@@ -30,3 +30,7 @@ build/
 node_modules/
 __pycache__/
 *.pyc
+
+# Firebase administrative credentials must never be committed.
+*service-account*.json
+*firebase-adminsdk*.json

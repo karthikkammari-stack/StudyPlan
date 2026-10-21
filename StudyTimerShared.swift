@@ -2,14 +2,16 @@ import Foundation
 import AppIntents
 import ActivityKit
 
-let studyTimerGroup = "group.com.karthikkammari.StudyPlan"
+nonisolated let studyTimerGroup = "group.com.karthikkammari.StudyPlan"
 
-struct StudyTimerSnapshot: Codable, Hashable {
+nonisolated struct StudyTimerSnapshot: Codable, Hashable {
     var sessionID: UUID
     var title: String
     var targetMinutes: Int
     var accumulatedSeconds: Double
     var runningSince: Date?
+    var calendarName: String? = nil
+    var isGeneralStudy: Bool? = nil
     func elapsed(at date: Date) -> Double {
         min(Double(targetMinutes * 60), accumulatedSeconds + max(0, runningSince.map { date.timeIntervalSince($0) } ?? 0))
     }
@@ -22,8 +24,8 @@ struct StudyTimerSnapshot: Codable, Hashable {
     }
 }
 
-struct StudyTimerAttributes: ActivityAttributes {
-    struct ContentState: Codable, Hashable {
+nonisolated struct StudyTimerAttributes: ActivityAttributes {
+    nonisolated struct ContentState: Codable, Hashable {
         var timer: StudyTimerSnapshot
     }
     var sessionID: UUID

@@ -20,7 +20,7 @@ struct CalendarSelector: View {
             .accessibilityLabel("Calendar").accessibilityValue(current.map { "\($0.name), \($0.color.name)" } ?? noneTitle ?? "Not selected")
             .sheet(isPresented: $choosing) {
                 NavigationStack {
-                    List {
+                    ReferenceForm {
                         if let noneTitle {
                             Button { selection = nil; choosing = false } label: {
                                 HStack { Text(noneTitle).foregroundStyle(.primary); Spacer(); if selection == nil { Image(systemName: "checkmark").foregroundStyle(Brand.accent) } }.frame(minHeight: 44)
@@ -39,57 +39,49 @@ struct CalendarSelector: View {
                                 .accessibilityAddTraits(selection == calendar.id ? .isSelected : [])
                         }
                     }.navigationTitle("Choose calendar").navigationBarTitleDisplayMode(.inline)
-                        .toolbar { Button("Done") { choosing = false } }
+                        .referenceReadHeader("Choose calendar") { choosing = false }
                 }
             }
     }
 }
 
 struct CompletedTasksView: View {
+    @State private var editingTask: ChecklistTask?
     @ObservedObject var store: StudyStore
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         let tasks = (store.data.checklistTasks ?? []).filter { $0.done }
         let assignments = store.data.events.filter { $0.kind == .assignment && $0.assignmentDone }
         NavigationStack {
-            List {
+            ReferenceForm {
                 if tasks.isEmpty && assignments.isEmpty {
                     ContentUnavailableView("No completed tasks yet", systemImage: "checkmark.circle", description: Text("Completed checklist tasks and assignments will appear here."))
                 }
                 if !tasks.isEmpty {
-                    Section("Checklist") {
+                    StudyCardSection("Checklist") {
                         ForEach(tasks) { task in
-                            HStack(alignment: .top) {
-                                Button {
-                                    if let index = store.data.checklistTasks?.firstIndex(where: { $0.id == task.id }) {
-                                        store.data.checklistTasks?[index].done = false; store.save()
-                                    }
-                                } label: { Image(systemName: "checkmark.circle.fill").font(.title2).frame(width: 44, height: 44) }
-                                    .buttonStyle(.borderless).accessibilityLabel("Restore \(task.title) to active tasks")
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text(task.title).fixedSize(horizontal: false, vertical: true)
-                                    Text(store.className(task.classID)).font(.caption).foregroundStyle(.secondary)
-                                }.padding(.vertical, 8)
-                            }
+                            StudyTaskCard(title: task.title, calendar: store.className(task.classID), color: task.classID == nil ? ReferenceStyle.muted : store.color(task.classID), completed: true, toggle: {
+                                if let index = store.data.checklistTasks?.firstIndex(where: { $0.id == task.id }) {
+                                    store.data.checklistTasks?[index].done = false; store.save()
+                                }
+                            }, edit: { editingTask = task })
+                            .referenceSwipeDelete(task.title, message: "Removes this completed checklist task.", surface: ReferenceStyle.raised) { store.data.checklistTasks?.removeAll { $0.id == task.id }; store.save() }
                         }
                     }
                 }
                 if !assignments.isEmpty {
-                    Section("Assignments") {
+                    StudyCardSection("Assignments") {
                         ForEach(assignments) { assignment in
-                            HStack(alignment: .top) {
-                                Button { store.toggleAssignment(assignment.id) } label: { Image(systemName: "checkmark.circle.fill").font(.title2).frame(width: 44, height: 44) }
-                                    .buttonStyle(.borderless).accessibilityLabel("Restore \(assignment.title) to active assignments")
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text(assignment.title).fixedSize(horizontal: false, vertical: true)
-                                    Text(store.className(assignment.classID)).font(.caption).foregroundStyle(.secondary)
-                                }.padding(.vertical, 8)
-                            }
+                            StudyTaskCard(title: assignment.title, calendar: store.className(assignment.classID), color: store.color(assignment.classID),
+                                detail: assignment.assignmentCompletedAt.map { "Completed " + $0.formatted(date: .abbreviated, time: .omitted) } ?? "Completed assignment",
+                                completed: true, toggle: { store.toggleAssignment(assignment.id) })
+                            .referenceSwipeDelete(assignment.title, message: "Removes this completed assignment and its study records. Deleted Canvas items stay hidden from automatic imports.", enabled: store.data.focus == nil, surface: ReferenceStyle.raised) { store.deleteEvent(assignment.id); store.replan() }
                         }
                     }
                 }
             }.navigationTitle("Completed tasks").navigationBarTitleDisplayMode(.inline)
-                .toolbar { Button("Done") { dismiss() } }
+                .referenceReadHeader("Completed tasks") { dismiss() }
+                .sheet(item: $editingTask) { ChecklistTaskEditor(store: store, existing: $0) }
         }
     }
 }

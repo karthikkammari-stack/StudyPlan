@@ -31,9 +31,8 @@ struct StudyTodayHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             HStack(spacing: 12) {
-                Image(systemName: "book.closed.fill")
-                    .font(.title3).foregroundStyle(Brand.ink)
-                    .frame(width: 46, height: 46).background(.white, in: Circle())
+                Image("StudyPlanBrand").resizable().scaledToFit()
+                    .frame(width: 46, height: 46).clipShape(RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(name.isEmpty ? "Welcome back" : "Hello, \(name)")
                         .font(.headline)

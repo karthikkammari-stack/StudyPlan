@@ -1,0 +1,30 @@
+{
+  "name": "studyplan-assistant",
+  "main": "worker.js",
+  "compatibility_date": "2026-10-18",
+  "workers_dev": true,
+  "ai": {
+    "binding": "AI"
+  },
+  "vars": {
+    "FIREBASE_PROJECT_ID": "studyplan-6332a"
+  },
+  "ratelimits": [
+    {
+      "name": "NETWORK_LIMIT",
+      "namespace_id": "16101801",
+      "simple": {
+        "limit": 60,
+        "period": 60
+      }
+    },
+    {
+      "name": "ACCOUNT_LIMIT",
+      "namespace_id": "16101802",
+      "simple": {
+        "limit": 6,
+        "period": 60
+      }
+    }
+  ]
+}
