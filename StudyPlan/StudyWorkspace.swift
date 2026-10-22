@@ -71,6 +71,7 @@ struct StudyWorkspaceView: View {
             page(2) { FocusWeekView(store: store, embedded: true) }
             page(3) { ReferencePlanView(store: store, embedded: true) }
         }
+        .modifier(WorkspaceSoftScrollEdges())
         .modifier(WorkspaceSessionAccessory(enabled: showsSession) { sessionPill(inAccessory: true) })
         .fullScreenCover(isPresented: $assistant, onDismiss: openPendingTimer) {
             StudyAssistantView(store: store, embedded: false, openTimer: { assistant = false; pendingTimer = true })
@@ -141,6 +142,17 @@ struct StudyWorkspaceView: View {
     @ViewBuilder private func sessionPill(inAccessory: Bool) -> some View {
         if let focus = store.data.focus {
             WorkspaceSessionPill(store: store, focus: focus, inAccessory: inAccessory) { store.presentFocusTimer = true }
+        }
+    }
+}
+
+/// Let scrolling content dissolve beneath the navigation bar instead of meeting a hard edge.
+private struct WorkspaceSoftScrollEdges: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            content
         }
     }
 }
