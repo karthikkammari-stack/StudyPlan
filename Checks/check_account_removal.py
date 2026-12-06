@@ -1,8 +1,8 @@
 from pathlib import Path
 import tempfile,subprocess
 root=Path(__file__).resolve().parent.parent
-storage=(root/'StudyPlan/StudyAccountStorage.swift').read_text()
-apple=(root/'StudyPlan/StudyAppleSignIn.swift').read_text()
+storage=(root/'Ignite/StudyAccountStorage.swift').read_text()
+apple=(root/'Ignite/StudyAppleSignIn.swift').read_text()
 def extract(marker):
  a=apple.index(marker);b=apple.index('{',a);depth=1;i=b+1
  while depth:

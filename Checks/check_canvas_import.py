@@ -1,7 +1,7 @@
 from pathlib import Path
 import subprocess, tempfile
 root = Path(__file__).resolve().parent.parent
-source = (root / "StudyPlan/CanvasImportFormatting.swift").read_text()
+source = (root / "Ignite/CanvasImportFormatting.swift").read_text()
 tests = r'''
 struct SchoolClass { var id = UUID(); var name: String }
 struct SavedEvent { var classID: UUID; var title: String; var canvasSourceKey: String? }

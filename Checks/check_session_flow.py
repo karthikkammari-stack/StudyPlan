@@ -1,7 +1,7 @@
 from pathlib import Path
 import tempfile, subprocess
 root=Path(__file__).resolve().parent.parent
-source=(root/'StudyPlan/ContentView.swift').read_text()
+source=(root/'Ignite/ContentView.swift').read_text()
 helpers=source[source.index('func minutesLabel'):source.index('struct BrandBanner')]
 models=source[source.index('struct SchoolClass'):source.index('// MARK: - Widget export')]
 store=source[source.index('final class StudyStore:'):source.index('// MARK: - Main tabs')]
@@ -17,6 +17,7 @@ def method(name):
     text='\n'.join(line for line in text.splitlines() if 'UNUserNotificationCenter.current().removePendingNotificationRequests' not in line)
     return text
 functions='\n'.join(method(n) for n in ['replan','markClassFinished','sessionRemaining','startGeneralTimer','startTimer','finishTimer','log','undoRecord'])
+focus_properties=source[source.index('    var focusCreditEvents:'):source.index('    var focusClassID:')]
 stub='''
 func AudioServicesPlayAlertSound(_ sound: Int) {}
 @MainActor final class SessionTestStore {
@@ -31,7 +32,7 @@ func AudioServicesPlayAlertSound(_ sound: Int) {}
  func scheduleTimerAlert() {}
  func captureDay(_ date:Date,blocks:[StudyBlock]) {}
  func notifyReserveIfNeeded(_ plan:StudyPlan) {}
-'''+functions+'\n}\n'
+'''+focus_properties+functions+'\n}\n'
 tests=r'''
 @MainActor func runFlow() {
  func check(_ value:Bool,_ message:String) {if !value {fatalError(message)}}
@@ -132,6 +133,26 @@ tests=r'''
  check(general.data.focus==nil,"Missing calendars cannot start a timer")
  general.startGeneralTimer(classID:calendar.id,minutes:0)
  check(general.data.focus==nil,"Zero-minute timers cannot start")
+ let ahead=SessionTestStore()
+ let quiz=Deadline(classID:calendar.id,kind:.quiz,title:"Quiz",date:dayAdding(2,to:now),studyMinutes:5)
+ let exam=Deadline(classID:calendar.id,kind:.test,title:"Exam",date:dayAdding(4,to:now),studyMinutes:100)
+ ahead.data.classes=[calendar]; ahead.data.events=[quiz,exam]
+ ahead.startGeneralTimer(classID:calendar.id,minutes:20,creditEventIDs:[quiz.id,exam.id])
+ check(ahead.focusTitle.contains("Quiz") && ahead.focusTitle.contains("Exam"),"Selected goals must name the session")
+ check(!ahead.focusSubtitle.contains("no event"),"Credited study must not claim that no event is attached")
+ ahead.data.focus?.accumulatedSeconds=20*60; ahead.data.focus?.runningSince=nil
+ ahead.finishTimer()
+ check(ahead.data.records.reduce(0){$0+$1.minutes}==20,"Every actual minute must be counted once")
+ check(ahead.data.remaining(quiz)==0 && ahead.data.remaining(exam)==85,"Credit caps a completed goal and redistributes surplus")
+ ahead.finishTimer()
+ check(ahead.data.records.reduce(0){$0+$1.minutes}==20,"Submitting again must not duplicate credit")
+ let assignment=Deadline(classID:calendar.id,kind:.assignment,title:"Essay",date:dayAdding(3,to:now),studyMinutes:0)
+ ahead.data.events.append(assignment)
+ ahead.startGeneralTimer(classID:calendar.id,minutes:10,creditEventIDs:[assignment.id])
+ ahead.data.focus?.accumulatedSeconds=10*60; ahead.data.focus?.runningSince=nil
+ ahead.finishTimer()
+ check(ahead.data.records.filter{$0.eventID==assignment.id}.reduce(0){$0+$1.minutes}==10,"Assignments without study estimates can receive actual work time")
+ check(!ahead.data.events.last!.assignmentDone,"Recording time must not complete an assignment")
  print("PASS: general class timers, budget reservations, history, independent test goals, persistence, undo, 80/90-minute interruption, ten-minute continuation, persistence, actual store start/replan/submit flow, fresh timer IDs, no double subtraction, class completion, rollover, undo")
 }
 MainActor.assumeIsolated {runFlow()}

@@ -5,7 +5,7 @@ An iPhone study planner built with SwiftUI. Includes class calendars, deadlines,
 ## Open and run
 
 1. Clone this repository to a Mac with Xcode installed.
-2. Open `StudyPlan.xcodeproj` and choose the **StudyPlan** scheme.
+2. Open `Ignite.xcodeproj` and choose the **StudyPlan** scheme.
 3. Select an available iPhone simulator and run the app. The app targets iOS 17 or later; use an Xcode release compatible with the project.
 4. To run on a physical iPhone, select your own Apple development team in Signing & Capabilities. The app and widget share an App Group; configure a group your development team can use and update its identifiers consistently in the entitlements and shared source. Do not commit temporary signing changes without coordinating with the project owner.
 

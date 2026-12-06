@@ -1,10 +1,10 @@
 from pathlib import Path
 import subprocess, tempfile
 root = Path(__file__).resolve().parent.parent
-source = (root/'StudyPlan/ContentView.swift').read_text()
+source = (root/'Ignite/ContentView.swift').read_text()
 helpers = source[source.index('func minutesLabel'):source.index('struct BrandBanner')]
 models = source[source.index('struct SchoolClass'):source.index('// MARK: - Widget export')]
-reminders = (root/'StudyPlan/StudyReferenceNotifications.swift').read_text()
+reminders = (root/'Ignite/StudyReferenceNotifications.swift').read_text()
 preview = reminders[reminders.index('enum StudyReminderPreview'):reminders.index('/// Serial updates')]
 tests = r'''
 func check(_ value: Bool, _ message: String) { precondition(value, message) }
@@ -29,7 +29,7 @@ check(!summary.contains("\n") && !summary.contains(exam.title), "Expanded card m
 check(!StudyReminderPreview.summary(data:AppData(),blocks:[],on:today).isEmpty, "Even empty-day notifications need visible banner text")
 data.checklistTasks = (0..<20).map { ChecklistTask(classID:nil,title:"Task \($0)") }
 let bounded = StudyReminderPreview.body(data:data,blocks:[block],on:today)
-check(bounded.components(separatedBy:"\n").count == 7 && bounded.contains("more in StudyPlan"),"Large previews are bounded with a remaining count")
+check(bounded.components(separatedBy:"\n").count == 7 && bounded.contains("more in Ignite"),"Large previews are bounded with a remaining count")
 check(StudyReminderPreview.body(data:AppData(),blocks:[],on:today).contains("clear today"),"Empty days have a useful message")
 print("PASS: day-specific reminder previews, study minutes, unfinished checklists, completed-item exclusion, and bounded previews")
 '''

@@ -1,7 +1,7 @@
 from pathlib import Path
 import subprocess,tempfile
 root=Path(__file__).resolve().parent.parent
-s=(root/'StudyPlan/ContentView.swift').read_text()
+s=(root/'Ignite/ContentView.swift').read_text()
 helpers=s[s.index('func minutesLabel'):s.index('struct BrandBanner')]
 models=s[s.index('struct SchoolClass'):s.index('// MARK: - Widget export')]
 a=s.index('    @Published var data = AppData()');b=s.index('\n',s.index('    private var cachedDisplayPlan:',a))

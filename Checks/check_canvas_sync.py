@@ -1,14 +1,21 @@
 from pathlib import Path
 import subprocess, tempfile
 root = Path(__file__).resolve().parent.parent
-source = (root/'StudyPlan/ContentView.swift').read_text()
+source = (root/'Ignite/ContentView.swift').read_text()
 helpers = source[source.index('func minutesLabel'):source.index('struct BrandBanner')]
 models = source[source.index('struct SchoolClass'):source.index('// MARK: - Widget export')]
 feed = source[source.index('struct CanvasFeedItem:'):source.index('enum CanvasCalendarFeed')]
-formatting = (root/'StudyPlan/CanvasImportFormatting.swift').read_text()
-merge = (root/'StudyPlan/CanvasAutoSync.swift').read_text().split('@MainActor final class')[0].replace('import BackgroundTasks','')
+formatting = (root/'Ignite/CanvasImportFormatting.swift').read_text()
+merge = (root/'Ignite/CanvasAutoSync.swift').read_text().split('@MainActor final class')[0].replace('import BackgroundTasks','')
 tests = r'''
 func check(_ value: Bool, _ message: String) { precondition(value, message) }
+let previewNow=Date(timeIntervalSince1970:1800000000)
+let previewStart=Calendar.current.startOfDay(for:previewNow)
+let oldAssignment=CanvasFeedItem(id:"past",title:"Old",date:previewStart.addingTimeInterval(-3600),dateOnly:false,kind:.assignment,studyMinutes:0)
+precondition(!oldAssignment.isUpcoming(on:previewNow),"Past deadlines stay out of the default preview")
+let overnight=CanvasFeedItem(id:"ongoing",title:"Overnight",date:previewStart.addingTimeInterval(-3600),endDate:previewStart.addingTimeInterval(3600),dateOnly:false,kind:.event,studyMinutes:0)
+precondition(overnight.isUpcoming(on:previewNow),"Events crossing into today are not lost")
+
 var data = AppData()
 let seminar = SchoolClass(name: "Seminar", color: .blue)
 data.classes = [seminar]
@@ -90,6 +97,19 @@ var dateOnlyQuiz = dateOnlyEvent; dateOnlyQuiz.kind = .quiz
 check(dateOnlyQuiz.canImport && dateOnlyQuiz.suggestsTimeReview,"Date-only quizzes suggest review without blocking import")
 var timedQuiz = dateOnlyQuiz; timedQuiz.dateOnly = false
 check(timedQuiz.canImport && timedQuiz.suggestsTimeReview,"Timed academic items may suggest review but still import immediately")
+let midnight = Calendar.current.startOfDay(for: date)
+var noTime = CanvasFeedItem(id:"date-only-assignment",title:"Homework",date:midnight,dateOnly:true,kind:.assignment,studyMinutes:0)
+let endOfDay = Calendar.current.date(bySettingHour:23,minute:59,second:0,of:midnight)!
+check(noTime.importDate == endOfDay,"Date-only assignments are due at 11:59 PM on the same day")
+var legacy = AppData(); let legacyClass=SchoolClass(name:"Chemistry",color:.blue); legacy.classes=[legacyClass]
+var saved=Deadline(classID:legacyClass.id,kind:.assignment,title:"Homework",date:midnight,studyMinutes:0); saved.canvasSourceKey=noTime.id; legacy.events=[saved]
+check(CanvasSyncMerge.apply([noTime],to:&legacy),"Repair old midnight placeholders on refresh")
+check(legacy.events[0].date == endOfDay && legacy.events[0].id == saved.id,"Repair keeps event identity")
+check(!CanvasSyncMerge.apply([noTime],to:&legacy),"Repair is idempotent")
+noTime.dateOnly=false
+check(noTime.importDate == midnight,"Preserve an explicit midnight deadline")
+noTime.dateOnly=true; noTime.timeReviewed=true
+check(noTime.importDate == midnight,"Preserve a reviewed midnight time")
 dateOnlyQuiz.timeReviewed = true
 check(dateOnlyQuiz.canImport && !dateOnlyQuiz.suggestsTimeReview,"Review acknowledgement changes the hint, not import eligibility")
 check(CanvasFeedItem.inferredKind(title:"Quiz 4",assignmentSource:true) == .quiz,"Recognize quizzes")

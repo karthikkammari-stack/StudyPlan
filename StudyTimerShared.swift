@@ -2,7 +2,7 @@ import Foundation
 import AppIntents
 import ActivityKit
 
-nonisolated let studyTimerGroup = "group.com.karthikkammari.StudyPlan"
+nonisolated let studyTimerGroup = "group.com.karthikkammari.StudyPlan.shared"
 
 nonisolated struct StudyTimerSnapshot: Codable, Hashable {
     var sessionID: UUID

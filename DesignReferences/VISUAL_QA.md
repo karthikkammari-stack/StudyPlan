@@ -23,7 +23,7 @@ version, accessibility setting, or app state has no visual defects.
 - Set previously empty app/widget AccentColor resources to peach, and the
   widget background resource to the app's warm sheet color.
 - Added running/paused Lock Screen and expanded Island preview fixtures in
-  StudyPlanWidget.swift.
+  IgniteWidget.swift.
 
 ## Automated checks completed
 

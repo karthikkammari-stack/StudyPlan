@@ -1,0 +1,8 @@
+Please test Ignite 1.0 (8):
+
+• Deadline times: Canvas date-only assignments should be due at 11:59 PM on that day. Refresh Canvas to correct matching older midnight entries. Explicit source times should remain unchanged. Classroom deadlines without a time use the end of the local day.
+• Calmer screens, icon navigation, four-step animated walkthrough, and simplified availability editing.
+• Assistant: try a longer planning request with several tasks, calendar blocks, or availability changes. Review the combined preview before applying. Enable online AI and optional schedule context for personalized requests. Connected Google/school calendars remain read-only; added blocks stay in Ignite.
+• Check that existing events, checklist tasks, recurring items, recorded study, timers, reminders, imports, and account sync still work.
+
+Report the screen, steps, expected behavior, and a screenshot if possible. Do not share private school calendar feed links or account credentials in feedback.

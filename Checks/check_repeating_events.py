@@ -1,7 +1,7 @@
 from pathlib import Path
 import subprocess, tempfile
 root=Path(__file__).resolve().parent.parent
-source=(root/'StudyPlan/ContentView.swift').read_text()
+source=(root/'Ignite/ContentView.swift').read_text()
 helpers=source[source.index('func minutesLabel'):source.index('struct BrandBanner')]
 models=source[source.index('struct SchoolClass'):source.index('// MARK: - Widget export')]
 def method(name):
@@ -22,6 +22,21 @@ tests=r'''
 func check(_ value:Bool,_ message:String) {precondition(value,message)}
 var cal=Calendar(identifier:.gregorian);cal.timeZone=TimeZone(identifier:"America/Chicago")!
 func date(_ year:Int,_ month:Int,_ day:Int,_ hour:Int=9)->Date {cal.date(from:DateComponents(year:year,month:month,day:day,hour:hour))!}
+let jan31=date(2026,1,31)
+let monthlyTask=ChecklistTask(classID:nil,title:"Monthly",repeatFrequency:.monthly,repeatAnchor:jan31)
+let feb=monthlyTask.nextOccurrence(after:jan31)!
+precondition(Calendar.current.component(.day,from:feb.scheduledDate!)==28)
+let march=feb.nextOccurrence(after:feb.scheduledDate!)!
+precondition(Calendar.current.component(.day,from:march.scheduledDate!)==31,"Monthly recurrence retains the original anchor")
+let friday=date(2026,10,30)
+let weekdayTask=ChecklistTask(classID:nil,title:"Weekday",repeatFrequency:.weekdays,repeatAnchor:friday)
+let nextWeekdayTask=weekdayTask.nextOccurrence(after:friday)!
+precondition(!Calendar.current.isDateInWeekend(nextWeekdayTask.scheduledDate!))
+precondition(Calendar.current.component(.weekday,from:nextWeekdayTask.scheduledDate!)==2)
+precondition(ChecklistTask(classID:nil,title:"One off").nextOccurrence(after:friday)==nil)
+let late=monthlyTask.nextOccurrence(after:date(2026,5,5))!
+precondition(late.scheduledDate! > date(2026,5,5),"Missed occurrences must not flood the checklist")
+
 let monday=date(2026,10,19)
 let daily=try EventRepeater.dates(start:monday,frequency:.daily,until:date(2026,10,21,0),calendar:cal)
 check(daily.count==3,"End date is inclusive even when picker carries midnight")
@@ -80,6 +95,14 @@ check(!store.saveRepeatingEvent(meeting,frequency:.daily,until:date(2030,1,1)),"
 check(store.data.events.map(\.id)==snapshot,"Failed validation cannot destroy the original plan")
 let stop=try EventRepeater.events(from:copies[1],frequency:.none,until:copies[1].date,calendar:cal)
 check(stop.count==1 && stop[0].repeatRule==nil && stop[0].seriesOccurrenceDate==nil,"Stopping repetition produces an ordinary event")
+let editingDuringStudy=RepeatStore()
+let busyClass=UUID()
+let otherGoal=Deadline(classID:busyClass,kind:.test,title:"Running test",date:date(2026,11,5),studyMinutes:30)
+editingDuringStudy.data.events=[otherGoal]
+editingDuringStudy.data.focus=FocusSession(eventID:otherGoal.id,blockID:UUID(),topicID:nil,targetMinutes:30)
+let club=Deadline(classID:busyClass,kind:.event,title:"Club meeting",date:date(2026,11,2),studyMinutes:0)
+check(editingDuringStudy.saveRepeatingEvent(club,frequency:.weekly,until:date(2026,11,16)),"An unrelated running timer must not block calendar series editing")
+check(editingDuringStudy.data.focus?.eventID==otherGoal.id,"Calendar edits must retain the active timer")
 print("PASS: daily/weekday/weekly/biweekly/monthly/yearly repeats, DST, month-end and leap-year rules, inclusive ends, limits, unique IDs, persistence, study blocking, occurrence/future edits and deletion, atomic validation")
 '''
 with tempfile.TemporaryDirectory(prefix='studyplan-repeat-') as temp:

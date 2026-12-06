@@ -1,7 +1,7 @@
 from pathlib import Path
 import subprocess, tempfile
 root = Path(__file__).resolve().parent.parent
-source = (root / 'StudyPlan/ContentView.swift').read_text()
+source = (root / 'Ignite/ContentView.swift').read_text()
 helpers = source[source.index('func minutesLabel'):source.index('struct BrandBanner')]
 models = source[source.index('struct SchoolClass'):source.index('// MARK: - Widget export')]
 tests = r'''
@@ -82,6 +82,32 @@ gated.events[0].studyNotBefore = ready
 let gatedPlan = Planner.compute(data:gated,preserveToday:false,now:now)
 check(gatedPlan.blocks.allSatisfy {$0.date >= ready},"Study never starts before material readiness, including mid-slot starts")
 check(gatedPlan.blocks.reduce(0) {$0+$1.minutes} == 60,"Readiness must preserve a feasible total goal")
+// A plan frozen while material was held must not hide newly ready work.
+var released = setup([StudyWindow(startMinute:600,endMinute:720)],goal:90,days:2)
+released.events[0].kind = .quiz
+released.events[0].title = "Monday Chemistry quiz"
+released.events[0].studyReadiness = "date"
+released.events[0].studyNotBefore = clockDate(975,on:dayAdding(-1,to:today))
+released.frozenDay = FrozenDay(date:today,blocks:[])
+let releasedPlan = Planner.compute(data:released,preserveToday:true,now:now)
+check(releasedPlan.blocks.contains { sameDay($0.date,today) }, "A past readiness date must unlock today's free time despite an empty saved daily plan")
+check(releasedPlan.blocks.reduce(0){$0+$1.minutes} == 90, "Released quiz keeps its full study goal")
+var midDay = setup([StudyWindow(startMinute:960,endMinute:1080)],goal:60)
+midDay.events[0].studyReadiness = "date"
+midDay.events[0].studyNotBefore = clockDate(975,on:today)
+midDay.frozenDay = FrozenDay(date:today,blocks:[])
+check(Planner.compute(data:midDay,preserveToday:true,now:clockDate(974,on:today)).blocks.allSatisfy {$0.date >= clockDate(975,on:today)}, "Future readiness still holds the boundary")
+check(Planner.compute(data:midDay,preserveToday:true,now:clockDate(975,on:today)).blocks.reduce(0){$0+$1.minutes} == 60, "Crossing readiness must release the same-day goal without a manual replan")
+var withPinned = released
+let existing = Deadline(classID:english.id,kind:.test,title:"Existing session",date:dayAdding(3,to:today),studyMinutes:30)
+let pinnedBlock = StudyBlock(eventID:existing.id,date:clockDate(600,on:today),minutes:30)
+withPinned.events.append(existing)
+withPinned.frozenDay = FrozenDay(date:today,blocks:[pinnedBlock])
+withPinned.weeklyMinutes=Array(repeating:120,count:7)
+let filled=Planner.compute(data:withPinned,preserveToday:true,now:now)
+check(filled.blocks.contains {$0.id==pinnedBlock.id}, "Unlocking another assessment must retain existing session IDs")
+check(filled.blocks.filter {sameDay($0.date,today) && $0.id != pinnedBlock.id}.allSatisfy {$0.date >= pinnedBlock.end}, "Newly released sessions cannot overlap frozen sessions")
+check(filled.blocks.contains {$0.eventID==released.events[0].id && sameDay($0.date,today)}, "Other classes may use gaps around an existing session")
 var previous = Deadline(classID:math.id,kind:.quiz,title:"Previous quiz",date:clockDate(660,on:dayAdding(2,to:today)),studyMinutes:0)
 previous.endDate = clockDate(690,on:dayAdding(2,to:today))
 gated.events.append(previous)
@@ -106,6 +132,107 @@ homework.assignmentDone = false
 check(dependent.availableToStudy(in:[dependent,homework]) == nil,"Restoring assignment restores study hold")
 homework.assignmentDone = true; homework.classID = english.id
 check(dependent.availableToStudy(in:[dependent,homework]) == nil,"Prerequisites cannot silently cross calendars")
+// Exercise the shared readiness rule for every supported assessment/source.
+for kind in [DeadlineKind.test, .quiz] {
+ for imported in [false,true] {
+  for mode in ["ready","date","assessment","waiting"] {
+   var all = setup([StudyWindow(startMinute:600,endMinute:720)],goal:60,days:2)
+   all.events[0].kind=kind
+   all.events[0].studyReadiness=mode
+   all.events[0].canvasSourceKey=imported ? "canvas-scope-test" : nil
+   all.events[0].studyNotBefore=mode=="date" ? clockDate(975,on:dayAdding(-1,to:today)) : nil
+   if mode=="assessment" {
+    var prerequisite=Deadline(classID:math.id,kind:.assignment,title:"Earlier coursework",date:dayAdding(-1,to:today),studyMinutes:0)
+    prerequisite.assignmentDone=true; prerequisite.assignmentCompletedAt=now.addingTimeInterval(-60)
+    all.events[0].prerequisiteID=prerequisite.id; all.events.append(prerequisite)
+   }
+   all.frozenDay=FrozenDay(date:today,blocks:[])
+   for preserve in [false,true] {
+    let result=Planner.compute(data:all,preserveToday:preserve,now:now)
+    let planned=result.blocks.filter {$0.eventID==all.events[0].id}.reduce(0){$0+$1.minutes}
+    check(planned+result.unscheduledMinutes[all.events[0].id,default:0]==60,"No goal disappears for \(kind.rawValue), \(mode), imported=\(imported)")
+    if mode=="waiting" { check(planned==0 && !result.warnings.isEmpty,"An explicit readiness hold must remain explained") }
+    else { check(result.blocks.contains {$0.eventID==all.events[0].id && sameDay($0.date,today)},"Every released assessment/source can use today's empty saved plan") }
+   }
+  }
+ }
+}
+// Tests and quizzes can both serve as earlier coursework; unlock at their end.
+for prerequisiteKind in [DeadlineKind.test,.quiz] {
+ var all=setup([StudyWindow(startMinute:600,endMinute:720)],goal:30,days:2)
+ var prerequisite=Deadline(classID:math.id,kind:prerequisiteKind,title:"Earlier assessment",date:clockDate(600,on:today),studyMinutes:0)
+ prerequisite.endDate=clockDate(630,on:today)
+ all.events[0].studyReadiness="assessment"; all.events[0].prerequisiteID=prerequisite.id
+ all.events.append(prerequisite); all.frozenDay=FrozenDay(date:today,blocks:[])
+ let result=Planner.compute(data:all,preserveToday:true,now:clockDate(630,on:today))
+ check(result.blocks.reduce(0){$0+$1.minutes}==30 && result.blocks.allSatisfy {$0.date>=prerequisite.endDate!},"Earlier tests and quizzes release study without a manual refresh")
+}
+// Assignments/checklists stay to-dos; events block time instead of becoming study goals.
+var kinds=setup([StudyWindow(startMinute:600,endMinute:720)],goal:60,days:2)
+let homeworkOnly=Deadline(classID:math.id,kind:.assignment,title:"Homework",date:dayAdding(1,to:today),studyMinutes:0)
+var club=Deadline(classID:english.id,kind:.event,title:"Club",date:clockDate(600,on:today),studyMinutes:0)
+club.endDate=clockDate(630,on:today)
+kinds.events += [homeworkOnly,club]; kinds.checklistTasks=[ChecklistTask(classID:nil,title:"Personal")]
+kinds.frozenDay=FrozenDay(date:today,blocks:[])
+let mixed=Planner.compute(data:kinds,preserveToday:true,now:now)
+check(!mixed.blocks.contains {$0.eventID==homeworkOnly.id || $0.eventID==club.id},"To-dos and extracurriculars do not manufacture study goals")
+check(mixed.blocks.allSatisfy {$0.end<=club.date || $0.date>=club.endDate!},"Timed events still block newly released study time")
+var noGoal=kinds; noGoal.events[0].studyMinutes=0
+check(Planner.compute(data:noGoal,preserveToday:true,now:now).blocks.isEmpty,"Zero-minute assessments stay calendar-only")
+// Editing a deadline must never preserve a block that now ends after it.
+var moved=setup([StudyWindow(startMinute:600,endMinute:720)],goal:30)
+let stale=StudyBlock(eventID:moved.events[0].id,date:clockDate(690,on:today),minutes:30)
+moved.frozenDay=FrozenDay(date:today,blocks:[stale]); moved.events[0].date=clockDate(660,on:today)
+let repaired=Planner.compute(data:moved,preserveToday:true,now:now)
+check(repaired.blocks.reduce(0){$0+$1.minutes}==30 && repaired.blocks.allSatisfy {$0.end<=moved.events[0].date},"A moved deadline must release and reschedule an invalid frozen session")
+var movedReadiness=setup([StudyWindow(startMinute:600,endMinute:720)],goal:60)
+movedReadiness.events[0].studyReadiness="date"
+movedReadiness.events[0].studyNotBefore=clockDate(630,on:today)
+movedReadiness.frozenDay=FrozenDay(date:today,blocks:[StudyBlock(eventID:movedReadiness.events[0].id,date:clockDate(600,on:today),minutes:60)])
+let movedReadyPlan=Planner.compute(data:movedReadiness,preserveToday:true,now:clockDate(645,on:today))
+check(movedReadyPlan.blocks.reduce(0){$0+$1.minutes}==60 && movedReadyPlan.blocks.allSatisfy {$0.date>=clockDate(645,on:today)},"Edited material readiness must reschedule stale sessions even after the ready time passes")
+// Moving a test later rebalances its remaining minutes instead of retaining today's old quota.
+var postponed=setup([StudyWindow(startMinute:600,endMinute:720)],goal:100)
+let oldQuota=StudyBlock(eventID:postponed.events[0].id,date:clockDate(600,on:today),minutes:100)
+postponed.frozenDay=FrozenDay(date:today,blocks:[oldQuota])
+postponed.records=[StudyRecord(eventID:postponed.events[0].id,date:now,minutes:10,blockID:oldQuota.id)]
+postponed.events[0].date=clockDate(1380,on:dayAdding(3,to:today))
+postponed.replanNeeded=true
+let redistributed=Planner.compute(data:postponed,preserveToday:true,now:now)
+check(redistributed.blocks.reduce(0){$0+$1.minutes}==90,"Deadline edits preserve recorded work and schedule only the remaining goal")
+check(redistributed.blocks.filter{sameDay($0.date,today)}.reduce(0){$0+$1.minutes}<90,"A later deadline must rebalance today's outdated quota")
+// Availability edits must release intervals even when the deadline is unchanged.
+var availabilityEdit=setup([StudyWindow(startMinute:600,endMinute:720)],goal:60)
+availabilityEdit.frozenDay=FrozenDay(date:today,blocks:[StudyBlock(eventID:availabilityEdit.events[0].id,date:clockDate(600,on:today),minutes:60)])
+availabilityEdit.weeklyWindows=Array(repeating:[StudyWindow(startMinute:660,endMinute:720)],count:7)
+availabilityEdit.replanNeeded=true
+let availabilityPlan=Planner.compute(data:availabilityEdit,preserveToday:true,now:now)
+check(!availabilityPlan.blocks.isEmpty && availabilityPlan.blocks.allSatisfy {$0.date>=clockDate(660,on:today)},"Availability changes must immediately discard old session times")
+check(availabilityPlan.blocks.reduce(0){$0+$1.minutes}==60,"Replanning keeps the complete remaining goal")
+var readyGoal = setup([StudyWindow(startMinute:600,endMinute:900)], goal:90, days:2)
+let readyID = readyGoal.events[0].id
+readyGoal.records = [StudyRecord(eventID:readyID,date:now,minutes:20,blockID:UUID())]
+let beforeReady = Planner.compute(data:readyGoal,preserveToday:false,now:now)
+check(beforeReady.blocks.reduce(0){$0+$1.minutes}==70,"Original remaining preparation is scheduled")
+readyGoal.frozenDay = FrozenDay(date:today,blocks:beforeReady.blocks.filter{sameDay($0.date,today)})
+readyGoal.events[0].preparationReadyAt = now
+readyGoal.replanNeeded = true
+let afterReady = Planner.compute(data:readyGoal,preserveToday:true,now:now)
+check(afterReady.blocks.allSatisfy{$0.eventID != readyID},"Ready goals have no future or frozen sessions")
+check(readyGoal.studied(readyID)==20 && readyGoal.events[0].studyMinutes==90,"Readiness must not fabricate time or change the goal")
+check(!readyGoal.events[0].assignmentDone,"Readiness is not submission completion")
+let readyEncoded = try JSONEncoder().encode(readyGoal)
+var resumedGoal = try JSONDecoder().decode(AppData.self,from:readyEncoded)
+check(resumedGoal.events[0].preparationReadyAt != nil,"Readiness persists across save and sync")
+resumedGoal.events[0].preparationReadyAt = nil
+resumedGoal.replanNeeded = true
+check(Planner.compute(data:resumedGoal,preserveToday:true,now:now).blocks.reduce(0){$0+$1.minutes}==70,"Resuming restores only real outstanding preparation")
+var legacyObject = try JSONSerialization.jsonObject(with: readyEncoded) as! [String:Any]
+var legacyEvents = legacyObject["events"] as! [[String:Any]]
+legacyEvents[0].removeValue(forKey:"preparationReadyAt")
+legacyObject["events"] = legacyEvents
+let legacyReady = try JSONDecoder().decode(AppData.self,from:JSONSerialization.data(withJSONObject:legacyObject))
+check(legacyReady.events[0].preparationReadyAt == nil,"Older plans remain readable")
 print("PASS: Reserve fallback/preference/disclosure, Unavailable overlaps, Light limits, active/paused anchors, same-class rollover, 24-hour budgets, personal checklists, legacy windows")
 '''
 with tempfile.TemporaryDirectory(prefix='studyplan-scheduling-') as temp:

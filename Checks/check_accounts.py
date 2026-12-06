@@ -1,8 +1,8 @@
 from pathlib import Path
 import tempfile, subprocess
 root=Path(__file__).resolve().parent.parent
-source=(root/'StudyPlan/ContentView.swift').read_text()
-account=(root/'StudyPlan/StudyAccount.swift').read_text()
+source=(root/'Ignite/ContentView.swift').read_text()
+account=(root/'Ignite/StudyAccount.swift').read_text()
 helpers=source[source.index('func minutesLabel'):source.index('struct BrandBanner')]
 models=source[source.index('struct SchoolClass'):source.index('// MARK: - Widget export')]
 def extract(text, marker):

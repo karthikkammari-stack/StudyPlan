@@ -4,8 +4,8 @@ Do not submit until every activation and acceptance item in RELEASE_READINESS.md
 
 ## After paid enrollment
 
-1. Use the enrolled team in Xcode for the app and widget. Register com.karthik.StudyPlan and its widget identifier and the existing group.com.karthikkammari.StudyPlan App Group under that team. If the new team cannot use these identifiers, coordinate a migration across entitlements, Firebase, shared timer/widget source and Google callback configuration before changing anything.
-2. Enable Sign in with Apple on the app identifier. Release already uses StudyPlan/StudyPlanRelease.entitlements; Debug physical builds currently retain Personal Team compatibility. After paid provisioning works, use the Apple-enabled entitlements for physical Debug too. Regenerate profiles; verify app and widget signing with the paid team.
+1. Use the enrolled team in Xcode for the app and widget. Register com.karthikkammari.StudyPlanApp and com.karthikkammari.StudyPlanApp.StudyPlanWidget and the existing group.com.karthikkammari.StudyPlan.shared App Group under that team. If the new team cannot use these identifiers, coordinate a migration across entitlements, Firebase, shared timer/widget source and Google callback configuration before changing anything.
+2. Enable Sign in with Apple on the app identifier. Release already uses Ignite/IgniteRelease.entitlements; Debug and Release now both use the Apple-enabled entitlements for paid-team builds. Regenerate profiles; verify app and widget signing with the paid team.
 3. In Firebase Authentication, enable Apple. Follow the current Firebase Apple guide for required Apple configuration (Team ID, Key ID, private signing key, and Service ID/return URL where required). Enter private key material only in Apple's/Firebase's authorized consoles, never in this repository or chat. The project's handler URL is https://studyplan-6332a.firebaseapp.com/__/auth/handler. Configure Apple private-email relay if sending email through it.
 4. Verify Google provider production settings, support email, bundle ID and URL callback. Do not request Google Calendar/Tasks scopes: current login does not sync those services.
 5. Build Release, archive with the enrolled team, run Organizer validation, upload to TestFlight, and perform the live acceptance tests. Only then submit for App Review.
@@ -19,19 +19,19 @@ Cloudflare/wrangler.jsonc bundles worker.js plus site-pages.js. Required binding
 Deploy the complete Worker bundle, not worker.js alone. The app calls /v3/interpret; replacing the old Worker retires /interpret and requires updating prototype installs. Test 401 without a token, a successful disposable-user request, 429 limits and deleted-account denial. Limits are approximate per Cloudflare location, not global daily spending caps; monitor provider usage and billing settings before public release.
 
 Published URLs (200 text/html verified in Cloudflare’s live HTTP tester on October 18; direct Chrome navigation is blocked):
-- https://studyplan-assistant.karthikkammari5.workers.dev/privacy
-- https://studyplan-assistant.karthikkammari5.workers.dev/support
+- https://studyplan-6332a.firebaseapp.com/privacy.html
+- https://studyplan-6332a.firebaseapp.com/support.html
 
 Verify both publicly without login. Add the privacy URL in App Store Connect; the app already includes an accessible in-app policy. Confirm the policy accurately describes final deployed providers and retention. Keep support contact monitored: karthikkammari5@gmail.com.
 
 ## App Store listing draft
 
-Name: StudyPlan (availability must be checked)
+Name: Ignite: Study Planner (App Store Connect acceptance still pending)
 Subtitle: Plan your study time
 Category suggestion: Productivity or Education, chosen by owner.
 
 Description:
-StudyPlan brings deadlines, checklist tasks and study sessions into one place. Organize classes and activities with color-coded calendars, set your daily availability, and break test preparation into manageable sessions. Track study time with a focus timer and see your next steps in a widget. Replan when your day changes and review your progress over the week.
+Ignite brings deadlines, checklist tasks and study sessions into one place. Organize classes and activities with color-coded calendars, set your daily availability, and break test preparation into manageable sessions. Track study time with a focus timer and see your next steps in a widget. Replan when your day changes and review your progress over the week.
 
 Use the planner on your iPhone without an account, or sign in to sync your private plan. Optional voice input and online study assistance help turn requests into changes you can review before applying. Canvas calendar import currently supports Eanes Canvas feeds; automatic refresh depends on connectivity and iOS background scheduling.
 

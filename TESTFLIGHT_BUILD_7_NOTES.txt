@@ -1,0 +1,10 @@
+Please test the latest Ignite update:
+
+• After Google sign-in, choose Canvas or Google Classroom and check that the appropriate connection screen opens. Try Skip for now and switch later from Plan → Settings → School platform. Previously imported work should remain.
+• Connect Google Calendar and review the read-only permission request. Check imported event dates, repeating events, and busy/free status. Move or cancel an event in Google, refresh Ignite, and check that the event and remaining study plan update without duplicates.
+• Test Canvas feed verification/import and Google Classroom coursework review. Google may show an unverified-app warning or your school may restrict access; report the exact message. Do not share passwords, tokens, or private feed links in feedback.
+• Check the calendar layouts, scrolling, swipe-to-delete, task editing/completion and repeating tasks.
+• Record partial study sessions, pause/resume the timer, and verify remaining preparation and recorded history. Test general class study and optional credit toward chosen deadlines.
+• Check reminders, widgets and Lock Screen timer controls.
+
+Please include your iPhone model, iOS version, steps to reproduce and screenshots when reporting issues. Background refresh timing is controlled by iOS; instant calendar updates while Ignite is closed are not enabled in this build.

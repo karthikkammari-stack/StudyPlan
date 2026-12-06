@@ -68,4 +68,15 @@ const unconfigured=env(base); delete unconfigured.ACCOUNT_LIMIT;
 assert.equal((await send(base,body,key,unconfigured)).status,503,'Missing protection must fail closed');
 console.log('PASS: account authentication, forged/expired/wrong-project/disabled/revoked/deleted rejection, rate limits, consent-safe masked lookup, model credential isolation, and existing assistant schema regressions');
 
-for (const route of ['privacy','support']) {const page=await worker.fetch(new Request('https://example.test/'+route),{}); assert.equal(page.status,200); assert.match(page.headers.get('content-type'),/text\/html/); assert.match(await page.text(),/StudyPlan/);}
+for (const route of ['privacy','support']) {const page=await worker.fetch(new Request('https://example.test/'+route),{}); assert.equal(page.status,200); assert.match(page.headers.get('content-type'),/text\/html/); assert.match(await page.text(),/Ignite/);}
+
+const newInput = {...body, capabilities:4, text:'Plan my week. '.repeat(250)};
+const batch = {...base,action:'batch',answer:'A proposed week',actions:[{...base,action:'checklist_add',title:'Bring notes',calendarID:'math'},{...base,action:'availability',date:'2026-12-01',studyMinutes:90},{...base,action:'plan'}]};
+assert.equal((await send(batch,newInput)).status,200);
+assert.equal((await send(batch)).status,422,'Old clients never receive batch proposals');
+assert.equal((await send(base,{...body,text:'x'.repeat(2001)})).status,400);
+assert.equal((await send(base,{...newInput,text:'x'.repeat(8001)})).status,400);
+assert.equal((await send({...batch,actions:[batch]},newInput)).status,422);
+assert.equal((await send({...batch,actions:Array(21).fill(batch.actions[0])},newInput)).status,422);
+assert.equal((await send({...batch,actions:[{...base,action:'timer_submit'}]},newInput)).status,422);
+console.log('PASS: long requests, multi-change proposals, bounded actions, nested/timer rejection, old-client compatibility');

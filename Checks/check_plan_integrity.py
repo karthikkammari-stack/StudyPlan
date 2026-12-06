@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess, tempfile
 root=Path(__file__).resolve().parent.parent
-source=(root/'StudyPlan/ContentView.swift').read_text()
+source=(root/'Ignite/ContentView.swift').read_text()
 helpers=source[source.index('func minutesLabel'):source.index('struct BrandBanner')]
 models=source[source.index('struct SchoolClass'):source.index('// MARK: - Widget export')]
 tests=r'''

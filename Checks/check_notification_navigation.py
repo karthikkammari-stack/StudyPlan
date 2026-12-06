@@ -1,7 +1,7 @@
 from pathlib import Path
 import subprocess, tempfile
 root=Path(__file__).resolve().parent.parent
-source=(root/'StudyPlan/StudyPresentationText.swift').read_text()
+source=(root/'Ignite/StudyPresentationText.swift').read_text()
 tests=r'''
 func check(_ value:Bool,_ message:String){precondition(value,message)}
 check(StudyTimeText.starts(in:624)=="Starts in 10 hours 24 minutes","Long countdown uses hours and minutes")

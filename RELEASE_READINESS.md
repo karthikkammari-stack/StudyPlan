@@ -1,3 +1,9 @@
+# Latest review
+
+Current status: see [October 26 final release check](RELEASE_REVIEW_2026-10-26.md). All 20 automated suites pass; paid-team provisioning currently blocks the Release archive. Older notes below are historical.
+
+See [October 23 release review](RELEASE_REVIEW_2026-10-23.md) for current build 4 findings and outstanding submission gates. The October 18 notes below are historical; developer enrollment was subsequently accepted according to the owner, and the current app was committed and published to studyplan-current-app on October 20. Distribution validation is still unverified.
+
 # StudyPlan release readiness — October 18, 2026
 
 Status: release candidate, not approved for submission. Code preparation is separate from deployed services and live acceptance tests. No App Store upload, submission, Git commit, or push has been performed. The approved Cloudflare deployment is now active.

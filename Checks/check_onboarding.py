@@ -1,7 +1,7 @@
 from pathlib import Path
 import subprocess, tempfile
 root=Path(__file__).resolve().parent.parent
-source=(root/'StudyPlan/StudyOnboarding.swift').read_text()
+source=(root/'Ignite/StudyOnboarding.swift').read_text()
 policy=source[source.index('enum StudyLaunchStage'):source.index('struct StudyLaunchView:')]
 tests=r'''
 func check(_ value:Bool,_ message:String){precondition(value,message)}
@@ -24,6 +24,15 @@ check(!StudyLaunchPolicy.needsAutomaticTour(presentedBefore:false,accountComplet
 check(!StudyLaunchPolicy.needsAutomaticTour(presentedBefore:true,accountCompleted:true),"Updates never replay a tour already shown")
 check(StudyLaunchPolicy.stage(authResolved:true,signedIn:false,preparingPlan:false,needsPlanChoice:false,hasConflict:false,completedTour:true,runningTimer:false,localOnly:true) == .app,"Local-only users do not need an online account")
 check(StudyLaunchPolicy.stage(authResolved:true,signedIn:false,preparingPlan:false,needsPlanChoice:false,hasConflict:false,completedTour:false,runningTimer:false,localOnly:true) == .walkthrough,"Local-only users receive the same walkthrough")
+func schoolStage(_ needs: Bool, signedIn: Bool = true, choice: Bool = false, timer: Bool = false) -> StudyLaunchStage {
+ StudyLaunchPolicy.stage(authResolved:true,signedIn:signedIn,preparingPlan:false,needsPlanChoice:choice,hasConflict:false,completedTour:true,runningTimer:timer,localOnly:!signedIn,needsSchoolSetup:needs)
+}
+check(schoolStage(true) == .schoolSetup,"Google users without a saved choice see platform setup")
+check(schoolStage(false) == .app,"Saved or skipped setup does not repeat")
+check(schoolStage(true,choice:true) == .planSetup,"Resolve plan ownership before connecting schoolwork")
+check(schoolStage(true,timer:true) == .app,"A running timer remains reachable")
+check(schoolStage(true,signedIn:false) == .app,"Local-only users are not gated")
+check(StudySchoolSource.key(accountID:"one") != StudySchoolSource.key(accountID:"two"),"Platform preferences are account-specific")
 print("PASS: first launch, sign-in gate, restored sessions, account setup, tour completion, account isolation, and running-timer recovery")
 '''
 with tempfile.TemporaryDirectory(prefix='studyplan-onboarding-') as temp:
