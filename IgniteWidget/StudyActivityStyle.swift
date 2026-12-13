@@ -2,13 +2,13 @@ import SwiftUI
 
 /// Match the app's warm surfaces. Dynamic Island's outer black is set by iOS.
 enum StudyActivityStyle {
-    static let canvas = Color(red: 0.071, green: 0.078, blue: 0.090)
-    static let sheet = Color(red: 0.102, green: 0.114, blue: 0.141)
-    static let raised = Color(red: 0.137, green: 0.157, blue: 0.196)
+    static let canvas = Color(red: 0.090, green: 0.086, blue: 0.082)
+    static let sheet = Color(red: 0.122, green: 0.118, blue: 0.110)
+    static let raised = Color(red: 0.173, green: 0.165, blue: 0.153)
     static let peach = Color(red: 0.220, green: 0.882, blue: 0.627)
-    static let ink = Color(red: 0.94, green: 0.97, blue: 0.98)
-    static let muted = Color(red: 0.65, green: 0.70, blue: 0.72)
-    static let background = LinearGradient(colors: [raised, sheet], startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let ink = Color(red: 0.94, green: 0.93, blue: 0.90)
+    static let muted = Color(red: 0.66, green: 0.64, blue: 0.60)
+    static let background = LinearGradient(colors: [sheet, sheet], startPoint: .topLeading, endPoint: .bottomTrailing)
 }
 
 struct StudyActivityBrand: View {

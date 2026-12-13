@@ -12,21 +12,19 @@ import PhotosUI
 import Vision
 import ImageIO
  
-// Replace ContentView.swift with this entire file. Requires iOS 17+.
-// Keep the app entry point and widget extension in their own targets.
 
 // MARK: - Appearance and formatting
 
 enum Brand {
-    static let accent = ReferenceStyle.orange
-    static let background = ReferenceStyle.canvas
-    static let surface = ReferenceStyle.raised
-    static let coral = ReferenceStyle.orange
+    static var accent: Color { ReferenceStyle.orange }
+    static var background: Color { ReferenceStyle.canvas }
+    static var surface: Color { ReferenceStyle.raised }
+    static var coral: Color { ReferenceStyle.orange }
     static let lavender = Color(red: 0.78, green: 0.72, blue: 0.97)
     static let ink = Color(red: 0.06, green: 0.06, blue: 0.08)
-    static let gradient = LinearGradient(
+    static var gradient: LinearGradient { LinearGradient(
         colors: [ReferenceStyle.raised, ReferenceStyle.canvas], startPoint: .topLeading, endPoint: .bottomTrailing
-    )
+    ) }
 }
 
 enum ClassColor: String, Codable, CaseIterable {
@@ -1477,7 +1475,7 @@ struct ContentView: View {
     var body: some View {
         StudyWorkspaceView(store: store)
             .background(ReferenceStyle.canvas)
-            .preferredColorScheme(.dark).buttonStyle(.plain)
+            .preferredColorScheme(IgniteAppearance.shared.scheme)
             .tint(ReferenceStyle.orange)
             .buttonStyle(.plain)
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in store.checkTimerLimit(); store.refreshScheduleIfNeeded() }
@@ -1521,199 +1519,6 @@ struct CalendarEntry: Identifiable {
     var studyMinutes: Int?
 }
 
-struct SchoolCalendarView: View {
-    @ObservedObject var store: StudyStore
-    @Environment(\.dynamicTypeSize) private var textSize
-    @State private var month = Date()
-    @State private var weekMode = false
-    @State private var selectedDay = Date()
-    @State private var selectedClass: UUID?
-    @State private var showingNew = false
-    @State private var editing: Deadline?
-    @AppStorage("showStudyOnCalendar") private var showStudy = true
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 3), count: 7)
-
-    private var monthStart: Date {
-        Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: month)) ?? month
-    }
-
-    private var dates: [Date?] {
-        let calendar = Calendar.current
-        let count = calendar.range(of: .day, in: .month, for: monthStart)?.count ?? 30
-        let weekday = calendar.component(.weekday, from: monthStart)
-        let offset = (weekday - calendar.firstWeekday + 7) % 7
-        var result: [Date?] = Array(repeating: nil, count: offset)
-        result += (0..<count).map { Optional(dayAdding($0, to: monthStart)) }
-        while result.count % 7 != 0 { result.append(nil) }
-        return result
-    }
-
-    private var weekdayLabels: [String] {
-        let names = Calendar.current.shortWeekdaySymbols
-        let offset = Calendar.current.firstWeekday - 1
-        return Array(names[offset...]) + Array(names[..<offset])
-    }
-
-    private var entries: [CalendarEntry] {
-        var result = store.data.events.filter { !($0.kind == .assignment && $0.assignmentDone) }.map {
-            CalendarEntry(id: $0.id.uuidString, eventID: $0.id, classID: $0.classID, date: $0.date, title: $0.title, studyMinutes: nil)
-        }
-        if showStudy {
-            result += store.plan().blocks.compactMap { block in
-                guard let event = store.event(block.eventID) else { return nil }
-                return CalendarEntry(id: block.id.uuidString, eventID: event.id, classID: event.classID, date: block.date, title: store.topicName(block) ?? "Study \(store.className(event.classID))", studyMinutes: block.minutes)
-            }
-        }
-        return result.filter { selectedClass == nil || $0.classID == selectedClass }.sorted { $0.date < $1.date }
-    }
-
-    var body: some View {
-        let currentEntries = entries
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    filters
-                    Picker("Calendar view", selection: $weekMode) {
-                        Text("Month").tag(false)
-                        Text("Week").tag(true)
-                    }.pickerStyle(.segmented)
-                    Toggle("Show study sessions", isOn: $showStudy).font(.subheadline)
-                    HStack {
-                        Text(month.formatted(.dateTime.month(.wide).year())).font(.title2.bold())
-                        Spacer()
-                        Button { changeMonth(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }.accessibilityLabel("Previous calendar period")
-                        Button { changeMonth(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }.accessibilityLabel("Next calendar period")
-                    }
-                    if textSize.isAccessibilitySize {
-                        DatePicker("Choose calendar date", selection: $selectedDay, displayedComponents: .date)
-                        Text("Events for the selected day appear below.").font(.subheadline).foregroundStyle(.secondary)
-                    } else if weekMode {
-                        WeekCalendarGrid(store: store, selectedDay: $selectedDay, entries: currentEntries) { editing = store.event($0.eventID) }
-                    } else {
-                    VStack(spacing: 8) {
-                        LazyVGrid(columns: columns) {
-                            ForEach(weekdayLabels.indices, id: \.self) {
-                                Text(weekdayLabels[$0]).font(.caption2.bold()).foregroundStyle(.secondary)
-                            }
-                        }
-                        LazyVGrid(columns: columns, spacing: 4) {
-                            ForEach(dates.indices, id: \.self) { index in
-                                if let date = dates[index] {
-                                    dayCell(date, entries: currentEntries.filter { sameDay($0.date, date) })
-                                } else { Color.clear.frame(height: 100) }
-                            }
-                        }
-                    }
-                    .padding(10)
-                    .background(Brand.surface, in: RoundedRectangle(cornerRadius: 24))
-                    }
-                    Text("Your agenda").font(.title2.bold())
-                    Text(selectedDay.formatted(.dateTime.weekday(.wide).month().day())).font(.subheadline).foregroundStyle(.secondary)
-                    let agenda = currentEntries.filter { sameDay($0.date, selectedDay) }
-                    if agenda.isEmpty {
-                        VStack(spacing: 10) {
-                            Image(systemName: "calendar.badge.plus").font(.largeTitle).foregroundStyle(Brand.accent)
-                            Text("No events").font(.headline)
-                            Text(store.data.classes.isEmpty ? "Add your first calendar in Schedule." : "Tap + to add an event, quiz, assignment, or test.").foregroundStyle(.secondary)
-                        }.frame(maxWidth: .infinity).padding(28)
-                    }
-                    ForEach(agenda) { entry in
-                        Button { editing = store.event(entry.eventID) } label: {
-                            HStack(spacing: 12) {
-                                RoundedRectangle(cornerRadius: 3).fill(store.color(entry.classID)).frame(width: 5)
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text(entry.title).font(.headline).foregroundStyle(.primary)
-                                    Text("\(store.className(entry.classID)) · " + entry.date.formatted(date: .omitted, time: .shortened)).font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                if let minutes = entry.studyMinutes {
-                                    Text(minutesLabel(minutes)).font(.caption.bold()).foregroundStyle(store.color(entry.classID))
-                                }
-                            }
-                            .padding(16).frame(minHeight: 80)
-                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
-                        }.buttonStyle(.plain)
-                    }
-                }.padding(.horizontal, 16).padding(.vertical, 20)
-            }
-            .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("Calendar")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Today") { month = Date(); selectedDay = Date() }.buttonStyle(ReferenceSecondaryButtonStyle())
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showingNew = true } label: { Label("Add", systemImage: "plus") }
-                        .disabled(store.data.classes.isEmpty)
-                }
-            }
-            .sheet(isPresented: $showingNew) {
-                EventEditor(store: store, initialDate: selectedDay, preferredClass: selectedClass)
-            }
-            .sheet(item: $editing) { EventEditor(store: store, initialDate: $0.date, existing: $0) }
-        }
-    }
-
-    private var filters: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                chip("All Calendars", color: Brand.accent, id: nil)
-                ForEach(store.data.classes) { chip($0.name, color: $0.color.color, id: $0.id) }
-            }
-        }
-    }
-
-    private func chip(_ title: String, color: Color, id: UUID?) -> some View {
-        Button { selectedClass = id } label: {
-            HStack(spacing: 7) {
-                Circle().fill(color).frame(width: 9, height: 9)
-                Text(title).font(.subheadline.weight(.medium))
-                if selectedClass == id { Image(systemName: "checkmark").font(.caption.bold()) }
-            }
-            .foregroundStyle(.primary).padding(.horizontal, 12).padding(.vertical, 10)
-            .background(color.opacity(selectedClass == id ? 0.18 : 0.06), in: Capsule())
-        }.buttonStyle(.plain)
-    }
-
-    private func dayCell(_ date: Date, entries: [CalendarEntry]) -> some View {
-        let selected = sameDay(date, selectedDay)
-        return Button { selectedDay = date } label: {
-            VStack(spacing: 4) {
-                Text("\(Calendar.current.component(.day, from: date))")
-                    .font(.caption.bold())
-                    .foregroundStyle(selected ? Color.white : sameDay(date, Date()) ? Brand.accent : Color.primary)
-                    .frame(width: 25, height: 25)
-                    .background(selected ? Brand.accent : Color.clear, in: Circle())
-                    .frame(maxWidth: .infinity)
-                ForEach(Array(entries.prefix(2))) { entry in
-                    Text(entry.title).font(.caption2.weight(.semibold)).lineLimit(1)
-                        .foregroundStyle(store.colorInk(entry.classID)).padding(.horizontal, 3)
-                        .frame(maxWidth: .infinity, alignment: .leading).frame(height: 19)
-                        .background(store.color(entry.classID), in: RoundedRectangle(cornerRadius: 4))
-                }
-                if entries.count > 2 { Text("+\(entries.count - 2) more").font(.caption2).foregroundStyle(.secondary) }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 2).padding(.top, 4).frame(maxWidth: .infinity).frame(height: 100)
-            .background(selected ? Brand.accent.opacity(0.07) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
-            .contentShape(Rectangle())
-        }.buttonStyle(.plain)
-            .accessibilityLabel(date.formatted(date: .complete, time: .omitted))
-            .accessibilityValue(entries.isEmpty ? "No events" : entries.map(\.title).joined(separator: ", "))
-            .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func changeMonth(_ amount: Int) {
-        if weekMode {
-            selectedDay = dayAdding(amount * 7, to: selectedDay)
-            month = selectedDay
-            return
-        }
-        let next = Calendar.current.date(byAdding: .month, value: amount, to: monthStart) ?? month
-        month = next
-        selectedDay = next
-    }
-}
 
 // MARK: - Events, topics and workload preview
 
@@ -1892,7 +1697,7 @@ struct EventEditor: View {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(title).font(.caption).foregroundStyle(ReferenceStyle.muted)
-                    Text(value).font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.92))
+                    Text(value).font(.subheadline.weight(.medium)).foregroundStyle(ReferenceStyle.text.opacity(0.92))
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -2063,7 +1868,7 @@ struct EventEditor: View {
                         .buttonStyle(ReferencePrimaryButton()).disabled(!canSave || editingActiveSession).opacity(canSave && !editingActiveSession ? 1 : 0.4)
                 }.padding(.horizontal, 22).padding(.vertical, 14).background(ReferenceStyle.sheet)
             }
-            .background(ReferenceStyle.sheet).foregroundStyle(.white.opacity(0.9)).buttonStyle(.plain)
+            .background(ReferenceStyle.sheet).foregroundStyle(ReferenceStyle.text.opacity(0.9)).buttonStyle(.plain)
             .tint(ReferenceStyle.orange).toolbar(.hidden, for: .navigationBar)
             .onAppear { topicsExpanded = !topics.isEmpty }
             .sheet(isPresented: $choosingReadiness) { readinessSelection.presentationDetents([.medium, .large]) }
@@ -2085,7 +1890,7 @@ struct EventEditor: View {
             .alert("Could not save events", isPresented: Binding(get: { recurrenceSaveError != nil }, set: { if !$0 { recurrenceSaveError = nil } })) {
                 Button("OK", role: .cancel) { recurrenceSaveError = nil }
             } message: { Text(recurrenceSaveError ?? "") }
-        }.preferredColorScheme(.dark).buttonStyle(.plain)
+        }.preferredColorScheme(IgniteAppearance.shared.scheme).buttonStyle(.plain)
     }
     private var typePicker: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: textSize.isAccessibilitySize ? 2 : 4), spacing: 6) {
@@ -2094,7 +1899,7 @@ struct EventEditor: View {
                     Text(option.rawValue).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity, minHeight: 38)
                         .foregroundStyle(kind == option ? .black : ReferenceStyle.muted)
-                        .background(kind == option ? Color.white.opacity(0.94) : .clear, in: Capsule())
+                        .background(kind == option ? ReferenceStyle.text.opacity(0.94) : .clear, in: Capsule())
                 }.buttonStyle(.plain).accessibilityAddTraits(kind == option ? .isSelected : [])
             }
         }.padding(4).background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 24))
@@ -2127,7 +1932,7 @@ struct EventEditor: View {
             }.padding(.top, 14)
         } label: {
             VStack(alignment: .leading, spacing: 5) {
-                Text("Study topics").font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.9))
+                Text("Study topics").font(.subheadline.weight(.medium)).foregroundStyle(ReferenceStyle.text.opacity(0.9))
                 Text(topics.isEmpty ? "Optional · focus on what needs practice" : "\(topics.count) topics").font(.caption).foregroundStyle(ReferenceStyle.muted)
             }.padding(.vertical, 8)
         }.tint(ReferenceStyle.muted).disclosureGroupStyle(ReferenceDisclosureStyle())
@@ -2180,185 +1985,6 @@ struct FeasibilityView: View {
 
 // MARK: - Tasks and progress
 
-struct TasksView: View {
-    @ObservedObject var store: StudyStore
-    @AppStorage("profileName") private var name = ""
-    @State private var day = Date()
-    @State private var logging: StudyBlock?
-    @State private var showingBusy = false
-    @State private var showingWeek = false
-    @State private var showingAssistant = false
-    @State private var showingRecovery = false
-    @State private var showingImport = false
-    @State private var showingInsights = false
-    @State private var addingChecklist = false
-    @State private var confirmingReplan = false
-    @State private var addingEvent = false
-    @State private var showingCompleted = false
-
-    var body: some View {
-        let plan = store.plan()
-        let blocks = plan.blocks.filter { sameDay($0.date, day) }
-        let studied = store.records(on: day).reduce(0) { $0 + $1.minutes }
-        let assignments = store.data.events.filter { $0.kind == .assignment && !$0.assignmentDone }.sorted { $0.date < $1.date }
-        let missed = blocks.filter { $0.end < Date() && sameDay($0.date, Date()) }
-        NavigationStack {
-            List {
-                Section {
-                    HStack {
-                        Text("\(assignments.filter { $0.date < Date() }.count) overdue").foregroundStyle(.pink)
-                        Text("· \((store.data.checklistTasks ?? []).filter { $0.isAvailable }.count) to-dos")
-                    }.font(.headline)
-                    Text("\(minutesLabel(studied)) recorded today").font(.caption).foregroundStyle(.secondary)
-                }
-                Section {
-                    Button { addingEvent = true } label: { Label("Add a deadline", systemImage: "calendar.badge.plus") }
-                    Button { showingImport = true } label: { Label("Import screenshot", systemImage: "text.viewfinder") }
-                    Button { showingAssistant = true } label: { Label("Ask Ignite", systemImage: "sparkles") }
-                }
-                if store.data.focus != nil {
-                    Section { Button { store.presentFocusTimer = true } label: { Label("Continue study timer", systemImage: "timer") }.frame(minHeight: 44) }
-                }
-                if sameDay(day, Date()) && (!missed.isEmpty || store.data.replanNeeded == true) {
-                    Section("Adjust your plan") {
-                        Text(missed.isEmpty ? "Your availability or deadlines changed." : "\(missed.count) suggested sessions have passed. Your recorded progress is already counted.")
-                            .font(.subheadline)
-                        Button { showingRecovery = true } label: { Label("Redistribute unfinished study", systemImage: "arrow.triangle.2.circlepath") }
-                            .frame(minHeight: 44).disabled(store.data.focus != nil)
-                    }
-                }
-                Section("Your study sessions") {
-                    Button {
-                        if store.data.focus != nil { confirmingReplan = true }
-                        else { day = Date(); store.replan() }
-                    } label: {
-                        Label("Replan from now", systemImage: "arrow.clockwise")
-                    }.frame(minHeight: 44)
-                    Text("Move all remaining study sessions into available time from now onward. Recorded progress and completed tasks stay saved.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    DatePicker("Day", selection: $day, displayedComponents: .date)
-                    if blocks.isEmpty {
-                        Label("No study sessions scheduled", systemImage: "checkmark.seal")
-                        Text("Add a test or quiz, or check your available study windows in Schedule.").font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    ForEach(blocks) { block in
-                        if let event = store.event(block.eventID) {
-                            VStack(alignment: .leading, spacing: 12) {
-                                Label(store.className(event.classID), systemImage: "circle.fill")
-                                    .font(.caption.weight(.semibold)).foregroundStyle(store.color(event.classID))
-                                Text(store.topicName(block) ?? event.title).font(.headline)
-                                Text(block.date.formatted(date: .omitted, time: .shortened) + "–" + (store.data.focus?.blockID == block.id ? store.data.focus!.estimatedEnd(at: Date()) : block.end).formatted(date: .omitted, time: .shortened) + " · " + minutesLabel(block.minutes))
-                                    .font(.subheadline).foregroundStyle(.secondary)
-                                if sameDay(day, Date()) {
-                                    ViewThatFits(in: .horizontal) {
-                                        HStack(spacing: 18) { sessionActions(block) }
-                                        VStack(alignment: .leading, spacing: 8) { sessionActions(block) }
-                                    }
-                                }
-                            }.padding(.vertical, 10)
-                        }
-                    }
-                }
-                Section("Checklist") {
-                    Button { addingChecklist = true } label: { Label("Add checklist task", systemImage: "plus.circle") }.frame(minHeight: 44)
-                    ForEach((store.data.checklistTasks ?? []).filter { $0.isAvailable }) { task in
-                        HStack {
-                            Button {
-                                if let index = store.data.checklistTasks?.firstIndex(where: { $0.id == task.id }) {
-                                    store.completeChecklist(task.id)
-                                }
-                            } label: { Image(systemName: task.done ? "checkmark.circle.fill" : "circle").font(.title2).frame(width: 44, height: 44) }
-                            .buttonStyle(.borderless).accessibilityLabel(task.done ? "Mark \(task.title) unfinished" : "Complete \(task.title)")
-                            VStack(alignment: .leading) {
-                                Text(task.title).strikethrough(task.done).fixedSize(horizontal: false, vertical: true)
-                                Text(store.className(task.classID)).font(.caption).foregroundStyle(store.color(task.classID))
-                            }
-                        }.swipeActions {
-                            Button("Delete", role: .destructive) {
-                                store.data.checklistTasks?.removeAll { $0.id == task.id }; store.save()
-                            }
-                        }
-                    }
-                }
-                Section("Assignments") {
-                    if assignments.isEmpty { Text("No unfinished assignments.").foregroundStyle(.secondary) }
-                    ForEach(assignments) { assignmentRow($0) }
-                }
-                Section("Make the plan work for you") {
-                    if sameDay(day, Date()) {
-                        Button { showingBusy = true } label: { Label("Change today's study budget", systemImage: "clock.badge.exclamationmark") }.frame(minHeight: 44)
-                        Button { showingRecovery = true } label: { Label("Preview a fresh plan", systemImage: "calendar.badge.clock") }.frame(minHeight: 44).disabled(store.data.focus != nil)
-                    }
-                    Button { showingInsights = true } label: { Label("Learn from my study time", systemImage: "chart.line.uptrend.xyaxis") }.frame(minHeight: 44)
-                    Button { showingWeek = true } label: { Label("Weekly review", systemImage: "chart.bar.doc.horizontal") }.frame(minHeight: 44)
-                }
-                let records = store.records(on: day)
-                if !records.isEmpty {
-                    Section("Recorded study") {
-                        ForEach(records) { record in
-                            VStack(alignment: .leading, spacing: 8) {
-                                Label(store.recordTitle(record), systemImage: "checkmark.circle.fill")
-                                HStack { Text(minutesLabel(record.minutes)).foregroundStyle(.secondary); Spacer(); Button("Undo") { store.undoRecord(record.id) }.buttonStyle(.borderless).frame(minHeight: 44) }
-                            }.padding(.vertical, 4)
-                        }
-                    }
-                }
-                let finished = store.data.events.filter { $0.kind == .assignment && $0.assignmentDone }
-                Section {
-                    Button { showingCompleted = true } label: {
-                        Label("Completed tasks (\(finished.count + (store.data.checklistTasks ?? []).filter { $0.done }.count))", systemImage: "checkmark.circle")
-                    }.frame(minHeight: 44)
-                }
-            }
-            .listStyle(.insetGrouped).listSectionSpacing(.custom(20))
-            .scrollContentBackground(.hidden).background(Brand.background)
-            .navigationTitle("Tasks & study").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Today") { day = Date(); store.refreshDay() }.buttonStyle(ReferenceSecondaryButtonStyle()) } }
-            .confirmationDialog("Save the active timer and replan from now?", isPresented: $confirmingReplan, titleVisibility: .visible) {
-                Button("Save timer & replan") {
-                    store.finishTimer()
-                    day = Date()
-                    store.replan()
-                }
-                Button("Cancel", role: .cancel) { }
-            } message: {
-                Text("Whole elapsed minutes will be saved before remaining study sessions are moved. Your deadlines and checklist tasks are kept.")
-            }
-            .navigationDestination(isPresented: $store.presentFocusTimer) { FocusTimerView(store: store) }
-            .sheet(isPresented: $showingCompleted) { CompletedTasksView(store: store) }
-            .sheet(item: $logging) { LogMinutesView(store: store, block: $0) }
-            .sheet(isPresented: $addingEvent) { EventEditor(store: store, initialDate: day) }
-            .sheet(isPresented: $showingBusy) { BusyTodayView(store: store) }
-            .sheet(isPresented: $showingAssistant) { SmartPlannerView(store: store) }
-            .sheet(isPresented: $showingRecovery) { VoicePlanReview(store: store) }
-            .sheet(isPresented: $addingChecklist) { ChecklistTaskEditor(store: store) }
-            .sheet(isPresented: $showingImport) { ScreenshotImportView(store: store) }
-            .sheet(isPresented: $showingInsights) { StudyInsightsView(store: store) }
-            .sheet(isPresented: $showingWeek) { WeeklyReviewView(store: store) }
-        }
-    }
-
-    @ViewBuilder private func sessionActions(_ block: StudyBlock) -> some View {
-        Button { store.startTimer(block); store.presentFocusTimer = true } label: { Label("Start", systemImage: "play.fill").frame(maxWidth: .infinity, minHeight: 44, alignment: .center) }
-            .buttonStyle(.borderedProminent).disabled(store.data.focus != nil).frame(minHeight: 44)
-        Button("Record study time") { logging = block }.buttonStyle(.bordered).disabled(store.data.focus != nil).frame(minHeight: 44)
-    }
-
-    private func assignmentRow(_ event: Deadline) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Button { store.toggleAssignment(event.id) } label: {
-                Image(systemName: event.assignmentDone ? "checkmark.circle.fill" : "circle").font(.title2).frame(width: 44, height: 44)
-            }.buttonStyle(.borderless)
-                .accessibilityLabel(event.assignmentDone ? "Mark \(event.title) unfinished" : "Mark \(event.title) complete")
-            VStack(alignment: .leading, spacing: 6) {
-                Text(event.title).font(.headline).strikethrough(event.assignmentDone).fixedSize(horizontal: false, vertical: true)
-                Text(store.className(event.classID)).font(.caption).foregroundStyle(.secondary)
-                Text("Due " + event.date.formatted(date: .abbreviated, time: .shortened)).font(.subheadline).foregroundStyle(.secondary)
-                if event.date < Date() && !event.assignmentDone { Label("Overdue", systemImage: "exclamationmark.circle").font(.caption) }
-            }.padding(.vertical, 6)
-        }
-    }
-}
 
 struct PlannerMetric: View {
     let title: String
@@ -2420,10 +2046,11 @@ struct FocusTimerView: View {
     @ObservedObject var store: StudyStore
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingDiscard = false
-    @ScaledMetric(relativeTo: .largeTitle) private var timerSize = 54
+    @ScaledMetric(relativeTo: .largeTitle) private var timerSize = 60
     private var event: Deadline? { store.data.focus.flatMap { store.event($0.eventID) } }
     private var fillColor: Color { store.color(store.focusClassID) }
     var body: some View {
+        let topicTitle = store.plan().blocks.first(where: { $0.id == store.data.focus?.blockID }).flatMap { store.topicName($0) }
         TimelineView(.periodic(from: Date(), by: 1)) { context in
             let focus = store.data.focus
             let target = max(1, (focus?.targetMinutes ?? 1) * 60)
@@ -2431,7 +2058,7 @@ struct FocusTimerView: View {
             let progress = min(1, max(0, Double(seconds) / Double(target)))
             GeometryReader { geometry in
                 ScrollView {
-                    VStack(spacing: 24) {
+                    VStack(spacing: 20) {
                         HStack {
                             Button { dismiss() } label: { Image(systemName: "chevron.down").frame(width: 44, height: 44) }.accessibilityLabel("Back to Today")
                             Spacer()
@@ -2440,7 +2067,7 @@ struct FocusTimerView: View {
                         Spacer(minLength: 16)
                         if let event {
                             Text(store.className(event.classID)).font(.subheadline.bold()).foregroundStyle(ReferenceStyle.readableAccent(fillColor))
-                            Text(store.plan().blocks.first(where: { $0.id == store.data.focus?.blockID }).flatMap { store.topicName($0) } ?? event.title).font(.title2.bold()).lineLimit(3).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.center)
+                            Text(topicTitle ?? event.title).font(.title2.bold()).lineLimit(3).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.center)
                             if store.data.focus?.topicID != nil { Text(event.title).font(.subheadline).foregroundStyle(ReferenceStyle.muted) }
                         } else if let focus, focus.eventID == nil {
                             Text(store.className(focus.classID)).font(.subheadline.bold()).foregroundStyle(ReferenceStyle.readableAccent(fillColor))
@@ -2449,18 +2076,18 @@ struct FocusTimerView: View {
                         }
                         Spacer(minLength: 16)
                         ZStack {
-                            Circle().stroke(ReferenceStyle.raised, lineWidth: 10)
+                            Circle().stroke(ReferenceStyle.line, lineWidth: 3)
                             Circle().trim(from: 0, to: progress)
-                                .stroke(ReferenceStyle.orange, style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                                .stroke(ReferenceStyle.orange, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                                 .rotationEffect(.degrees(-90))
                             VStack(spacing: 12) {
                                 Text(seconds >= 3600 ? String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60) : String(format: "%02d:%02d", seconds / 60, seconds % 60))
-                                    .font(.system(size: timerSize, weight: .semibold, design: .default)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4)
+                                    .font(.system(size: timerSize, weight: .light, design: .default)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4)
                                     .accessibilityLabel("\(seconds / 60) minutes and \(seconds % 60) seconds recorded")
-                                Text("Target: " + minutesLabel(target / 60)).font(.subheadline).foregroundStyle(ReferenceStyle.muted)
+                                Text("of " + minutesLabel(target / 60)).font(.subheadline).foregroundStyle(ReferenceStyle.muted)
                                 Text(minutesLabel(max(0, (target - seconds + 59) / 60)) + " left").font(.caption.weight(.medium)).foregroundStyle(ReferenceStyle.orange)
                             }.padding(24)
-                        }.frame(width: max(1, min(280, geometry.size.width - 56)), height: max(1, min(280, geometry.size.width - 56)))
+                        }.frame(width: max(1, min(264, geometry.size.width - 56)), height: max(1, min(264, geometry.size.width - 56)))
                         VStack(alignment: .leading, spacing: 6) {
                             Label("Credit toward", systemImage: "checkmark.seal").font(.caption.weight(.semibold)).foregroundStyle(ReferenceStyle.orange)
                             Text(store.focusCreditEvents.isEmpty && event == nil ? "General study · " + store.className(store.focusClassID) : store.focusTitle)
@@ -2474,13 +2101,13 @@ struct FocusTimerView: View {
                                 Label("Finish & save", systemImage: "checkmark").frame(maxWidth: .infinity)
                             }.buttonStyle(ReferencePrimaryButton()).disabled(focus == nil)
                         }
-                        Text("\(seconds / 60) min will be recorded").font(.caption).foregroundStyle(ReferenceStyle.muted)
+                        Text("Recorded automatically when you finish").font(.caption).foregroundStyle(ReferenceStyle.muted)
                         Spacer(minLength: 16)
                     }.padding(24).frame(minHeight: geometry.size.height)
                 }
             }
         }
-        .background(Brand.background).foregroundStyle(.white)
+        .background(Brand.background).foregroundStyle(ReferenceStyle.text)
         .buttonStyle(.plain)
         .toolbar(.hidden, for: .navigationBar)
         .onChange(of: store.data.focus == nil) { _, finished in if finished { dismiss() } }
@@ -2548,57 +2175,6 @@ struct WeeklyOverview: View {
 
 // MARK: - Classes and study schedule
 
-struct ClassesScheduleView: View {
-    @ObservedObject var store: StudyStore
-    @State private var name = ""
-    @State private var color = ClassColor.blue
-    @State private var overrideDate = Date()
-    private let weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
-    var body: some View {
-        NavigationStack {
-            ReferenceForm {
-                ReferenceFormSection {
-                    StudyScreenIntro(icon: "slider.horizontal.3", title: "Make space for study.", detail: "Your calendars, free windows, and daily limits in one place.")
-                }.listRowBackground(Color.clear)
-                ReferenceFormSection("Your calendars") {
-                    ForEach(store.data.classes) { schoolClass in
-                        NavigationLink { ClassEditor(store: store, schoolClass: schoolClass) } label: {
-                            HStack {
-                                Circle().fill(schoolClass.color.color).frame(width: 14, height: 14)
-                                Text(schoolClass.name)
-                            }
-                        }
-                    }
-                    if store.data.classes.isEmpty { Text("Create a calendar for a class, club, sport, or personal activity.").foregroundStyle(.secondary) }
-                }
-                ReferenceFormSection("New calendar") {
-                    TextField("Calendar name", text: $name)
-                    ClassColorChooser(selection: $color)
-                    Button("Create Calendar") { store.addClass(name: name, color: color); name = "" }
-                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                ReferenceFormSection("Weekly study schedule") {
-                    ForEach(0..<7, id: \.self) { index in
-                        NavigationLink { WeekdayEditor(store: store, index: index, title: weekdays[index]) } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(weekdays[index])
-                                Text(minutesLabel(store.data.weeklyMinutes[index])).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-                ReferenceFormSection("Override one date") {
-                    DatePicker("Date", selection: $overrideDate, displayedComponents: .date)
-                    NavigationLink("Edit This Day") { DateScheduleEditor(store: store, date: overrideDate) }
-                }
-                ReferenceFormSection {
-                    Text("A daily budget limits total study time. Free windows determine when it can happen. Timed events block out activities, clubs, and sports. Overlaps respect availability levels; Unavailable always wins. Flexible allows at most 24 hours, only within your configured availability. Reserve windows are used when preferred time cannot meet your goals.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }.scrollContentBackground(.hidden).background(Brand.background).navigationTitle("Schedule")
-        }
-    }
-}
 
 struct ClassEditor: View {
     @ObservedObject var store: StudyStore
@@ -2700,7 +2276,7 @@ struct StudyWindowRow: View {
                     }
                 } label: {
                     HStack {
-                        Text(title(for: level)).font(.body.weight(.medium)).foregroundStyle(.white)
+                        Text(title(for: level)).font(.body.weight(.medium)).foregroundStyle(ReferenceStyle.text)
                         Spacer()
                         Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(ReferenceStyle.muted)
                     }.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
@@ -2730,30 +2306,6 @@ struct WindowsEditor: View {
     }
 }
 
-struct WeekdayEditor: View {
-    @ObservedObject var store: StudyStore
-    @Environment(\.dismiss) private var dismiss
-    let index: Int
-    let title: String
-    @State private var minutes: Int
-    @State private var windows: [StudyWindow]
-    init(store: StudyStore, index: Int, title: String) {
-        self.store = store
-        self.index = index
-        self.title = title
-        _minutes = State(initialValue: store.data.weeklyMinutes[index])
-        _windows = State(initialValue: (store.data.weeklyWindows ?? AppData.defaultWindows)[index])
-    }
-    var body: some View {
-        ReferenceEditorScreen(title: title, actionTitle: "Save availability", canSave: !windows.contains { $0.endMinute <= $0.startMinute }, action: {
-            store.setWeekly(index, minutes: minutes); store.setWeeklyWindows(index, windows: windows); store.replan(); dismiss()
-        }) {
-            Text("Your usual \(title.lowercased()).").font(.title.weight(.semibold))
-            AvailabilityControl(title: "Study budget", value: $minutes)
-            WindowsEditor(windows: $windows)
-        }
-    }
-}
 
 struct DateScheduleEditor: View {
     @ObservedObject var store: StudyStore
@@ -2782,86 +2334,6 @@ struct DateScheduleEditor: View {
 
 // MARK: - Settings, notifications, support and privacy
 
-struct AppSettingsView: View {
-    @ObservedObject var store: StudyStore
-    @Environment(\.openURL) private var openURL
-    @Environment(\.scenePhase) private var scenePhase
-    @AppStorage("profileName") private var name = ""
-    @AppStorage("dailyReminderEnabled") private var reminderEnabled = false
-    @State private var permission = "Checking…"
-    @State private var busy = false
-    @State private var showingAssistant = false
-    @State private var message: String?
-    private let reminderID = "studyplan.daily-reminder"
-
-    var body: some View {
-        NavigationStack {
-            ReferenceForm {
-                ReferenceFormSection {
-                    BrandBanner(title: "Make Ignite yours.", subtitle: "Connections, reminders, and privacy.")
-                        .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-                }
-                ReferenceFormSection("Local profile") { TextField("Your name", text: $name).textContentType(.givenName) }
-                ReferenceFormSection("Notifications") {
-                    NavigationLink { ReferenceNotificationSettings(store: store) } label: {
-                        Label("Daily reminder & task preview", systemImage: "bell")
-                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(Rectangle())
-                    }
-                }
-                ReferenceFormSection("School connections & planning") {
-                    NavigationLink("AI Connection") { AIConnectionView() }
-                    NavigationLink("Connect Canvas calendar") { CanvasConnectionView(store: store) }
-                    NavigationLink("Import Google Classroom") { GoogleClassroomImportView(store: store) }
-                    Button("Open assistant") { showingAssistant = true }
-                }
-                ReferenceFormSection("Accounts") {
-                    NavigationLink("Accounts & Connections") {
-                        StudyAccountView().navigationTitle("Accounts")
-                    }
-                }
-                ReferenceFormSection("Home-screen widget") {
-                    Text("The widget shows the next task and remaining study time. It uses the separate widget extension and shared App Group.")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                }
-                ReferenceFormSection("Help & privacy") {
-                    NavigationLink("Privacy Policy") { PrivacyInfoView() }
-                    Button("Contact Support") {
-                        if let url = URL(string: "mailto:karthikkammari5@gmail.com?subject=Ignite%20Support") {
-                            openURL(url) { accepted in
-                                if !accepted { message = "Email karthikkammari5@gmail.com. No email app is configured." }
-                            }
-                        }
-                    }
-                    Text("karthikkammari5@gmail.com").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                }
-            }
-            .sheet(isPresented: $showingAssistant) { SmartPlannerView(store: store) }
-            .navigationTitle("Settings")
-            .task { await refreshPermission() }
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .active { Task { await refreshPermission() } }
-            }
-            .alert("Ignite", isPresented: Binding(
-                get: { message != nil }, set: { if !$0 { message = nil } }
-            )) { Button("OK", role: .cancel) { message = nil } } message: { Text(message ?? "") }
-        }
-    }
-
-    @MainActor
-    private func refreshPermission() async {
-        let settings = await UNUserNotificationCenter.current().notificationSettings()
-        switch settings.authorizationStatus {
-        case .authorized: permission = "Allowed"
-        case .provisional: permission = "Quiet delivery"
-        case .ephemeral: permission = "Temporary"
-        case .denied: permission = "Blocked"
-        case .notDetermined: permission = "Not requested"
-        @unknown default: permission = "Unknown"
-        }
-    }
-
-
-}
 
 struct PrivacyInfoView: View {
     var body: some View {
@@ -3766,10 +3238,6 @@ enum VoiceCommandParser {
     }
 }
 
-struct SmartPlannerView: View {
-    @ObservedObject var store: StudyStore
-    var body: some View { StudyAssistantView(store: store, embedded: false) }
-}
 
 struct VoiceEventReview: View {
     @ObservedObject var store: StudyStore
@@ -4400,4 +3868,3 @@ struct ChecklistTaskEditor: View {
         }
     }
 }
-

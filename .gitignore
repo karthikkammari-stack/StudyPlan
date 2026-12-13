@@ -34,3 +34,9 @@ __pycache__/
 # Firebase administrative credentials must never be committed.
 *service-account*.json
 *firebase-adminsdk*.json
+
+# Local handoff notes and submission media (shared separately)
+CALMER_UI_HANDOFF.md
+RESUME_HERE.md
+CHAPS_HACK_SUBMISSION.md
+Demo/

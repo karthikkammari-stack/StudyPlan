@@ -77,7 +77,7 @@ private struct IgniteAgeAccessView: View {
             let ready = IgniteAgeAccess.isEligible(eligibleOn, now: context.date)
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    Image("IgniteMintBrand").resizable().scaledToFit().frame(width: 72, height: 72).accessibilityHidden(true)
+                    Image(IgniteAppearance.shared.theme.brandImage).resizable().scaledToFit().frame(width: 72, height: 72).accessibilityHidden(true)
                     Text(hasDate ? (ready ? "You can get started" : "Thanks for checking in") : "Before you begin")
                         .font(.largeTitle.weight(.semibold))
                     if hasDate {
@@ -114,8 +114,8 @@ private struct IgniteAgeAccessView: View {
                 }.padding(24).frame(maxWidth: 560, alignment: .leading).frame(maxWidth: .infinity)
             }
         }
-        .background(ReferenceStyle.canvas).foregroundStyle(.white)
-        .preferredColorScheme(.dark).buttonStyle(StudyQuietButtonStyle())
+        .background(ReferenceStyle.canvas).foregroundStyle(ReferenceStyle.text)
+        .preferredColorScheme(IgniteAppearance.shared.scheme).buttonStyle(StudyQuietButtonStyle())
         .confirmationDialog("Is this your birthday?", isPresented: $confirmBirthday, titleVisibility: .visible) {
             Button("Confirm birthday") {
                 guard let date = IgniteAgeAccess.eligibility(for: birthday) else { return }

@@ -27,15 +27,28 @@ struct IgniteApp: App {
         WindowGroup {
             IgniteAccessRoot()
                 .font(.body).fontDesign(.default)
+                .preferredColorScheme(IgniteAppearance.shared.scheme)
                 .tint(ReferenceStyle.orange)
                 .buttonStyle(.plain)
                 .disclosureGroupStyle(ReferenceDisclosureStyle())
+                .task {
+                    if UserDefaults.standard.object(forKey: "ignite.appearance") != nil || UserDefaults.standard.object(forKey: "ignite.theme") != nil {
+                        await IgniteAppearance.shared.synchronizeIcon()
+                    }
+                }
                 .onOpenURL { url in
                     guard IgniteAgeAccess.allowed else { return }
                     _ = GIDSignIn.sharedInstance.handle(url)
                 }
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .active && IgniteAgeAccess.allowed { Task { await StudyAccount.shared.checkAppleAuthorization() } }
+                    if phase == .active {
+                        Task {
+                            if UserDefaults.standard.object(forKey: "ignite.appearance") != nil || UserDefaults.standard.object(forKey: "ignite.theme") != nil {
+                                await IgniteAppearance.shared.synchronizeIcon()
+                            }
+                            if IgniteAgeAccess.allowed { await StudyAccount.shared.checkAppleAuthorization() }
+                        }
+                    }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: ASAuthorizationAppleIDProvider.credentialRevokedNotification)) { _ in
                     guard IgniteAgeAccess.allowed else { return }

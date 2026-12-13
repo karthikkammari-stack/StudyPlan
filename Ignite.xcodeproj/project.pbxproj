@@ -442,6 +442,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = IgniteMintIcon;
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "IgniteOcean IgniteViolet IgniteEmber IgniteMintLight IgniteMintDark IgniteMintAuto IgniteOceanLight IgniteOceanDark IgniteOceanAuto IgniteVioletLight IgniteVioletDark IgniteVioletAuto IgniteEmberLight IgniteEmberDark IgniteEmberAuto";
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Ignite/IgniteRelease.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = Ignite/IgniteRelease.entitlements;
@@ -484,6 +485,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = IgniteMintIcon;
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "IgniteOcean IgniteViolet IgniteEmber IgniteMintLight IgniteMintDark IgniteMintAuto IgniteOceanLight IgniteOceanDark IgniteOceanAuto IgniteVioletLight IgniteVioletDark IgniteVioletAuto IgniteEmberLight IgniteEmberDark IgniteEmberAuto";
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Ignite/IgniteRelease.entitlements;
 				CODE_SIGN_STYLE = Automatic;

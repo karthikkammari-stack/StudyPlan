@@ -7,6 +7,7 @@ private enum ReferenceRoute: Identifiable {
 }
 
 struct FocusTodayView: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     @ObservedObject var store: StudyStore
     @State private var route: ReferenceRoute?
     @State private var settings = false
@@ -23,25 +24,30 @@ struct FocusTodayView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     header
-                    progress.padding(.vertical, 12)
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 6) {
                         HStack {
-                            Text(store.data.focus == nil ? "Up next" : "Current session").font(.subheadline.weight(.semibold))
+                            Label(store.data.focus == nil ? "Next session" : "In progress", systemImage: "circle.lefthalf.filled")
+                                .font(.caption.weight(.medium)).foregroundStyle(ReferenceStyle.muted)
                             Spacer()
-                            Button { route = .sessions } label: { Image(systemName: "arrow.up.right").frame(width: 44, height: 44) }.accessibilityLabel("All study sessions")
+                            Button { route = .sessions } label: {
+                                Image(systemName: "arrow.up.right").frame(width: 44, height: 44)
+                            }.accessibilityLabel("All study sessions")
                         }
-                        hero.padding(20).background(ReferenceStyle.sheet, in: RoundedRectangle(cornerRadius: 16))
-                    }.padding(.top, 12)
-                    HStack(spacing: 12) {
-                        quickAdd("Add deadline", icon: "calendar.badge.plus", route: .add)
-                        quickAdd("Add task", icon: "checklist", route: .checklist)
-                    }.padding(.top, 16)
-                    later.padding(.top, 28)
+                        hero
+                    }.padding(20).background(ReferenceStyle.sheet, in: RoundedRectangle(cornerRadius: 20))
+                        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(ReferenceStyle.line.opacity(0.65)))
+                    progress.padding(.vertical, 20)
+                    HStack(spacing: 10) {
+                        quickAdd("Deadline", icon: "calendar.badge.plus", route: .add)
+                        quickAdd("Task", icon: "plus", route: .checklist)
+                        quickAdd("Study", icon: "book.closed", route: .generalStudy)
+                    }
+                    later.padding(.top, 18)
                 }.padding(.horizontal, 20).padding(.bottom, 28)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .foregroundStyle(.white.opacity(0.92))
+        .foregroundStyle(ReferenceStyle.text.opacity(0.92))
         .onReceive(NotificationCenter.default.publisher(for: .studyPlanOpenFromNotification).receive(on: RunLoop.main)) { _ in
             pendingTimer = false; assistant = false; settings = false; route = nil; logging = nil
         }
@@ -54,19 +60,15 @@ struct FocusTodayView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(Date().formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
-                    .font(.subheadline).foregroundStyle(ReferenceStyle.muted)
-                Text("Today").font(IgniteTypography.pageTitle).tracking(-0.4)
-            }
-            Spacer(minLength: 8)
+        HStack(alignment: .top, spacing: 12) {
+            IgnitePageHeading(title: "Today", subtitle: Date().formatted(.dateTime.weekday(.wide).month(.abbreviated).day()), symbol: "sun.max")
+            Spacer(minLength: 4)
             Button { assistant = true } label: {
-                Label("Ask", systemImage: "bubble.left").font(.subheadline.weight(.medium))
-                    .foregroundStyle(.white).frame(minWidth: 44, minHeight: 44)
+                Image(systemName: "bubble.left.and.text.bubble.right").font(.system(size: 19))
+                    .frame(width: 44, height: 44).background(ReferenceStyle.sheet, in: RoundedRectangle(cornerRadius: 12))
             }.accessibilityLabel("Ask Ignite")
             ReferenceSettingsButton { settings = true }
-        }.buttonStyle(StudyQuietButtonStyle()).padding(.top, 16).padding(.bottom, 24)
+        }.buttonStyle(StudyQuietButtonStyle()).padding(.top, 18).padding(.bottom, 24)
     }
 
     @ViewBuilder private var hero: some View {
@@ -83,16 +85,16 @@ struct FocusTodayView: View {
             VStack(alignment: .leading, spacing: 0) {
                 IgniteCalendarBadge(name: store.className(event.classID), color: heroColor).padding(.bottom, 12)
                 Text(store.topicName(block) ?? event.title)
-                    .font(.title3.weight(.semibold)).tracking(-0.2)
+                    .font(.system(.title, design: .default, weight: .semibold)).tracking(-0.5)
                     .studyItemTitle(lines: 4).padding(.bottom, 12)
                 Text((store.topicName(block) == nil ? event.kind.rawValue : event.title) + ", " + event.date.formatted(.dateTime.weekday(.wide)) + " at " + ReferenceStyle.time(event.date))
-                    .font(.subheadline).foregroundStyle(.white.opacity(0.57))
+                    .font(.subheadline).foregroundStyle(ReferenceStyle.text.opacity(0.57))
                 sessionTiming(block).padding(.top, 20).padding(.bottom, 18)
                 Button {
                     if store.data.focus == nil { store.startTimer(block) }
                     store.presentFocusTimer = store.data.focus != nil
                 } label: {
-                    Label(store.data.focus == nil ? "Start \(store.sessionRemaining(block)) min session" : "Open session", systemImage: "play.fill")
+                    Label(store.data.focus == nil ? "Start studying · \(store.sessionRemaining(block)) min" : "Open session", systemImage: "play.fill")
                         .frame(maxWidth: .infinity)
                 }.buttonStyle(ReferencePrimaryButton())
                 HStack(spacing: 10) {
@@ -102,9 +104,9 @@ struct FocusTodayView: View {
 
             }
         } else {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("No study sessions today").font(.title3.weight(.semibold))
-                Text("Start a class session, or check your tasks.").font(.subheadline).foregroundStyle(ReferenceStyle.muted)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("A clear day.").font(.title3.weight(.semibold))
+                Text("Study a class, or make room for something new.").font(.subheadline).foregroundStyle(ReferenceStyle.muted)
                 Button { route = .generalStudy } label: { Label("Start class study", systemImage: "play.fill").frame(maxWidth: .infinity) }.buttonStyle(ReferencePrimaryButton())
                 Button { route = .add } label: { Label("Add deadline", systemImage: "plus").frame(maxWidth: .infinity, minHeight: 44) }.foregroundStyle(ReferenceStyle.orange)
                 Button("Review availability") { route = .plan }.font(.subheadline).foregroundStyle(ReferenceStyle.muted).frame(minHeight: 44)
@@ -133,27 +135,39 @@ struct FocusTodayView: View {
         return StudyTimeText.starts(in: minutes)
     }
     private var progress: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ViewThatFits(in: .horizontal) {
-                HStack { Text("Study today").font(.subheadline.weight(.semibold)); Spacer(); Text(minutesLabel(recorded) + " / " + minutesLabel(recorded + remaining)).font(.subheadline.weight(.semibold)).foregroundStyle(ReferenceStyle.orange) }
-                VStack(alignment: .leading, spacing: 6) { Text("Study today").font(.subheadline.weight(.semibold)); Text(minutesLabel(recorded) + " / " + minutesLabel(recorded + remaining)).font(.subheadline).foregroundStyle(ReferenceStyle.orange) }
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 20))
+        return layout {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(minutesLabel(recorded)).font(.title3.weight(.semibold)).monospacedDigit()
+                Text("Recorded").font(.caption).foregroundStyle(ReferenceStyle.muted)
             }
-            ProgressView(value: Double(recorded), total: Double(max(1, recorded + remaining))).tint(ReferenceStyle.orange)
-                .accessibilityLabel("Today’s recorded study progress").accessibilityValue("\(recorded) minutes recorded, \(remaining) minutes remaining")
-
-        }
+            if !textSize.isAccessibilitySize { Rectangle().fill(ReferenceStyle.line).frame(width: 1, height: 30) }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(minutesLabel(remaining)).font(.title3.weight(.semibold)).monospacedDigit()
+                Text("Remaining").font(.caption).foregroundStyle(ReferenceStyle.muted)
+            }
+            if !textSize.isAccessibilitySize { Spacer(minLength: 0) }
+            ZStack {
+                Circle().stroke(ReferenceStyle.line, lineWidth: 4)
+                Circle().trim(from: 0, to: min(1, Double(recorded) / Double(max(1, recorded + remaining))))
+                    .stroke(ReferenceStyle.orange, style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90))
+                Image(systemName: "checkmark").font(.caption.weight(.semibold)).foregroundStyle(ReferenceStyle.muted)
+            }.frame(width: 34, height: 34).accessibilityLabel("Today’s recorded study progress")
+                .accessibilityValue("\(recorded) minutes recorded, \(remaining) minutes remaining")
+        }.padding(.horizontal, 4)
     }
     private func quickAdd(_ title: String, icon: String, route: ReferenceRoute) -> some View {
         Button { self.route = route } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                Label(title, systemImage: icon).font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.8))
-            }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).padding(.vertical, 4)
+            HStack(spacing: 7) { Image(systemName: icon); Text(title) }
+                .font(.caption.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
+                .background(ReferenceStyle.raised.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
+                .contentShape(Rectangle())
         }.buttonStyle(StudyQuietButtonStyle())
     }
     private var later: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack { Text("Later today").font(.title3.weight(.semibold)); Spacer(); Button("All sessions") { route = .sessions }.font(.caption.weight(.medium)).foregroundStyle(ReferenceStyle.orange).frame(minHeight: 44) }
-            if blocks.count < 2 { Text("Nothing else planned.").font(.caption).foregroundStyle(ReferenceStyle.muted) }
+            HStack { Text("Your timeline").font(.headline); Spacer(); Button("All sessions") { route = .sessions }.font(.caption.weight(.medium)).foregroundStyle(ReferenceStyle.orange).frame(minHeight: 44) }
+            if blocks.count < 2 { Text("You’re up to date.").font(.caption).foregroundStyle(ReferenceStyle.muted) }
             ForEach(blocks.filter { $0.id != next?.id }) { block in
                 Button { route = .sessions } label: {
                     HStack(spacing: 12) {
@@ -232,19 +246,19 @@ private struct StudyTaskList: View {
                         }.buttonStyle(ReferenceSecondaryButtonStyle())
                     }.padding(.bottom, 2)
                     if tasks.isEmpty {
-                        Text("You’re all caught up. Add a task whenever you need one.")
+                        Text("All caught up.")
                             .font(.subheadline).foregroundStyle(ReferenceStyle.muted)
                             .padding(18).frame(maxWidth: .infinity, alignment: .leading)
                             .background(ReferenceStyle.raised, in: RoundedRectangle(cornerRadius: 14))
                     }
-                    LazyVStack(spacing: 12) {
+                    LazyVStack(spacing: 0) {
                         ForEach(tasks) { task in
                             StudyTaskCard(title: task.title, calendar: store.className(task.classID), color: task.classID == nil ? ReferenceStyle.muted : store.color(task.classID), detail: task.repeatFrequency == nil || task.repeatFrequency == EventRepeatFrequency.none ? nil : task.repeatFrequency?.rawValue, completionID: task.id, toggle: {
                                 if let index = store.data.checklistTasks?.firstIndex(where: { $0.id == task.id }) {
                                     store.completeChecklist(store.data.checklistTasks![index].id)
                                 }
                             }, edit: { editingTask = task })
-                            .referenceSwipeDelete(task.title, message: "Removes this checklist task.", surface: ReferenceStyle.raised) {
+                            .referenceSwipeDelete(task.title, message: "Removes this checklist task.", surface: ReferenceStyle.canvas) {
                                 store.data.checklistTasks?.removeAll { $0.id == task.id }; store.save()
                             }
                         }
@@ -257,7 +271,7 @@ private struct StudyTaskList: View {
                                 HStack(alignment: .top, spacing: 12) {
                                     Image(systemName: "repeat").foregroundStyle(ReferenceStyle.orange)
                                     VStack(alignment: .leading, spacing: 5) {
-                                        Text(task.title).font(.subheadline.weight(.medium)).foregroundStyle(.white).studyItemTitle()
+                                        Text(task.title).font(.subheadline.weight(.medium)).foregroundStyle(ReferenceStyle.text).studyItemTitle()
                                         Text((task.scheduledDate ?? Date()).formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(ReferenceStyle.muted)
                                     }
                                     Spacer(minLength: 0)
@@ -287,14 +301,14 @@ private struct StudyTaskList: View {
         }
     }
     private func sectionHeading(_ title: String) -> some View {
-        Text(title).font(.title3.weight(.semibold)).foregroundStyle(.white.opacity(0.92))
+        Text(title).font(.title3.weight(.semibold)).foregroundStyle(ReferenceStyle.text.opacity(0.92))
     }
 
     private func assignment(_ event: Deadline, overdue: Bool) -> some View {
         StudyTaskCard(title: event.title, calendar: store.className(event.classID), color: store.color(event.classID),
             detail: (overdue ? "Overdue · " : "Due ") + event.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute()),
             completionID: event.id, overdue: overdue, toggle: { store.toggleAssignment(event.id) }, edit: { edit(event) })
-        .referenceSwipeDelete(event.title, message: "Removes this assignment and its study records. Deleted Canvas items stay hidden from automatic imports.", enabled: store.data.focus == nil, surface: ReferenceStyle.raised) { store.deleteEvent(event.id); store.replan() }
+        .referenceSwipeDelete(event.title, message: "Removes this assignment and its study records. Deleted Canvas items stay hidden from automatic imports.", enabled: store.data.focus == nil, surface: ReferenceStyle.canvas) { store.deleteEvent(event.id); store.replan() }
     }
 }
 
@@ -341,23 +355,13 @@ struct ReferenceSessionsView: View {
                             Spacer()
                             Button("Undo") { store.undoRecord(record.id) }.buttonStyle(ReferenceSecondaryButtonStyle())
                         }.studyListCard()
-                            .referenceSwipeDelete("study record", message: "Removes this logged time and updates the remaining study plan.", enabled: store.data.focus == nil, surface: ReferenceStyle.raised) { store.undoRecord(record.id) }
+                            .referenceSwipeDelete("study record", message: "Removes this logged time and updates the remaining study plan.", enabled: store.data.focus == nil, surface: ReferenceStyle.canvas) { store.undoRecord(record.id) }
                         }
                 }
             }.scrollContentBackground(.hidden).background(ReferenceStyle.sheet).navigationTitle("Sessions & history").navigationBarTitleDisplayMode(.inline)
                 .referenceReadHeader("Sessions & history") { dismiss() }
                 .sheet(item: $logging) { LogMinutesView(store: store, block: $0) }
         }
-    }
-}
-
-private struct ReferenceDrawerActionStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(ReferenceStyle.raised.opacity(configuration.isPressed ? 1 : 0.65), in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(ReferenceStyle.line))
-            .opacity(isEnabled ? 1 : 0.45)
     }
 }
 
@@ -372,20 +376,18 @@ struct StudyTasksHome: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("Tasks").font(IgniteTypography.pageTitle).tracking(-0.4)
-                }
+                IgnitePageHeading(title: "Tasks", subtitle: "Your work, in one place", symbol: "checklist")
                 Spacer(minLength: 12)
                 Menu {
                     Button("Add checklist task", systemImage: "checklist") { route = .checklist }
                     Button("Add deadline", systemImage: "calendar.badge.plus") { route = .add }
                     Button("Import screenshot", systemImage: "text.viewfinder") { route = .screenshot }
                     Button("Completed tasks", systemImage: "checkmark.circle") { route = .completed }
-                } label: { Image(systemName: "plus").font(.headline).foregroundStyle(.black).frame(width: 44, height: 44).background(ReferenceStyle.orange, in: Circle()) }.accessibilityLabel("Add task or deadline")
+                } label: { Image(systemName: "plus").font(.headline).foregroundStyle(ReferenceStyle.onAccent).frame(width: 44, height: 44).background(ReferenceStyle.orange, in: Circle()) }.accessibilityLabel("Add task or deadline")
                 ReferenceSettingsButton(action: openSettings)
             }.padding(.horizontal, 20).padding(.top, 12)
             IgniteViewPicker(title: "Task filter", options: [("All", 0), ("Assignments", 1), ("Checklist", 2)], selection: $filter).padding(.horizontal, 20)
-            StudyTaskList(store: store, summary: "Your to-dos", filter: filter, open: { route = $0 }, edit: { editing = $0 })
+            StudyTaskList(store: store, summary: "To do", filter: filter, open: { route = $0 }, edit: { editing = $0 })
 
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

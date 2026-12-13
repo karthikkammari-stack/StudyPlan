@@ -13,7 +13,7 @@ struct StudySchoolSourceView: View {
             ReferenceFormSection("School platform") {
                 Text("Where do you get schoolwork?")
                     .font(.title2.weight(.semibold))
-                Text("Choose a platform to open its setup. You can switch anytime in Plan → Settings → School platform. Switching keeps the work you’ve already imported.")
+                StudyFeatureExplanation("Choose a platform to open its setup.", detail: "Choose a platform to open its setup. You can switch anytime in Plan → Settings → School platform. Switching keeps the work you’ve already imported.")
                     .font(.subheadline).foregroundStyle(ReferenceStyle.muted)
                 row(.canvas, icon: "calendar", detail: "Connect your Canvas calendar feed.")
                 row(.classroom, icon: "graduationcap", detail: "Connect Google and review coursework.")
@@ -47,7 +47,7 @@ struct StudySchoolSourceView: View {
                 case .later: EmptyView()
                 }
             }
-            .preferredColorScheme(.dark)
+            .preferredColorScheme(IgniteAppearance.shared.scheme)
         }
     }
 

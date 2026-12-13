@@ -51,7 +51,7 @@ struct StudyTaskCard: View {
             } label: {
                 Image(systemName: checked ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 24, weight: .regular))
-                    .foregroundStyle(checked ? ReferenceStyle.orange : overdue ? Color(red: 0.85, green: 0.44, blue: 0.48) : Color.white.opacity(0.45))
+                    .foregroundStyle(checked ? ReferenceStyle.orange : overdue ? Color(red: 0.85, green: 0.44, blue: 0.48) : ReferenceStyle.text.opacity(0.45))
                     .frame(width: 44, height: 44)
             }.buttonStyle(StudyQuietButtonStyle()).disabled(acknowledging)
                 .accessibilityLabel((completed ? "Restore " : "Complete ") + title)
@@ -61,7 +61,9 @@ struct StudyTaskCard: View {
             } else {
                 details(showEdit: false)
             }
-        }.studyListCard()
+        }.padding(.horizontal, 4).padding(.vertical, 12)
+            .background(ReferenceStyle.canvas)
+            .overlay(alignment: .bottom) { Rectangle().fill(ReferenceStyle.line.opacity(0.7)).frame(height: 0.5).padding(.leading, 58).allowsHitTesting(false) }
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(ReferenceStyle.orange.opacity(acknowledging ? 0.65 : 0), lineWidth: 1.5)
                 .allowsHitTesting(false))
@@ -70,22 +72,18 @@ struct StudyTaskCard: View {
     }
 
     private func details(showEdit: Bool) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 9) {
-                HStack(alignment: .top, spacing: 8) {
-                    IgniteCalendarBadge(name: calendar, color: color)
-                    Spacer(minLength: 4)
-                    if showEdit { Image(systemName: "ellipsis").font(.caption).foregroundStyle(ReferenceStyle.muted).accessibilityHidden(true) }
-                }
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(checked ? 0.65 : 0.94))
-                    .strikethrough(checked).studyItemTitle(lines: 4)
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).font(.subheadline.weight(.medium)).foregroundStyle(ReferenceStyle.text.opacity(checked ? 0.5 : 1))
+                    .strikethrough(checked).studyItemTitle(lines: 3)
+                IgniteCalendarBadge(name: calendar, color: color)
                 if let detail {
                     Text(detail).font(.caption).foregroundStyle(overdue ? ReferenceStyle.orange : ReferenceStyle.muted)
-                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
-
-        }.padding(.vertical, 4).frame(maxWidth: .infinity, minHeight: 60, alignment: .leading).contentShape(Rectangle())
+            if showEdit { Image(systemName: "ellipsis").font(.caption).foregroundStyle(ReferenceStyle.muted).padding(.top, 4).accessibilityHidden(true) }
+        }.padding(.vertical, 4).frame(maxWidth: .infinity, minHeight: 54, alignment: .leading).contentShape(Rectangle())
     }
 }
 
@@ -95,7 +93,7 @@ struct StudyCardSection<Content: View>: View {
     init(_ title: String, @ViewBuilder content: @escaping () -> Content) { self.title = title; self.content = content }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(title).font(.title3.weight(.semibold)).foregroundStyle(.white.opacity(0.92))
+            Text(title).font(.title3.weight(.semibold)).foregroundStyle(ReferenceStyle.text.opacity(0.92))
             VStack(alignment: .leading, spacing: 12, content: content)
         }
     }

@@ -24,22 +24,34 @@ struct FocusWeekView: View {
     @State private var googleCalendarConnection = false
     @State private var screenshotImport = false
     @AppStorage("showStudyOnCalendar") private var showStudy = true
-    private var visibleBlocks: [StudyBlock] { store.plan().blocks.filter { calendarID == nil || store.event($0.eventID)?.classID == calendarID } }
-    private var visibleEvents: [Deadline] { store.data.events.filter { !($0.kind == .assignment && $0.assignmentDone) && (calendarID == nil || $0.classID == calendarID) && (query.isEmpty || ($0.title + " " + store.className($0.classID)).localizedCaseInsensitiveContains(query)) } }
-    private var monthStart: Date { Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: start)) ?? dayStart(start) }
-    private var title: String {
-        monthMode ? start.formatted(.dateTime.month(.wide).year()) : start.formatted(.dateTime.month(.abbreviated).day()) + " to " + dayAdding(6, to: start).formatted(.dateTime.day())
+    private var visibleBlocks: [StudyBlock] {
+        let blocks = store.plan().blocks
+        guard let calendarID else { return blocks }
+        let eventIDs = Set(store.data.events.lazy.filter { $0.classID == calendarID }.map(\.id))
+        return blocks.filter { eventIDs.contains($0.eventID) }
     }
+    private var visibleEvents: [Deadline] {
+        let calendars = Dictionary(store.data.classes.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        return store.data.events.filter {
+            !($0.kind == .assignment && $0.assignmentDone)
+                && (calendarID == nil || $0.classID == calendarID)
+                && (query.isEmpty || ($0.title + " " + (calendars[$0.classID] ?? "Personal")).localizedCaseInsensitiveContains(query))
+        }
+    }
+    private var monthStart: Date { Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: start)) ?? dayStart(start) }
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 14) {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 8) { monthHeading; Spacer(minLength: 4); headerActions }
-                        VStack(alignment: .leading, spacing: 4) { monthHeading; HStack { Spacer(); headerActions } }
+                    HStack(alignment: .top) {
+                        IgnitePageHeading(title: "Calendar", subtitle: "Deadlines & study time", symbol: "calendar")
+                        Spacer(minLength: 0)
+                        headerActions
                     }.padding(.horizontal, 20)
+                    monthHeading.padding(.horizontal, 20)
                     IgniteViewPicker(title: "Calendar layout", options: CalendarLayout.allCases.map { ($0.rawValue, $0) }, selection: $layout)
                         .padding(.horizontal, 20)
+                    calendarFilters
                     if searching {
                     HStack(spacing: 10) {
                         Image(systemName: "magnifyingglass").foregroundStyle(ReferenceStyle.muted)
@@ -50,7 +62,7 @@ struct FocusWeekView: View {
                     if !monthMode && query.isEmpty {
                         weekStrip.padding(.horizontal, 20)
                     }
-                }.padding(.top, 12).padding(.bottom, 12)
+                }.padding(.top, 18).padding(.bottom, 14)
                     .overlay(alignment: .bottom) { Rectangle().fill(ReferenceStyle.line.opacity(0.7)).frame(height: 1) }
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 16) {
@@ -110,8 +122,9 @@ struct FocusWeekView: View {
     }
     private var monthHeading: some View {
         HStack(spacing: 8) {
-            Text(start.formatted(.dateTime.month(.wide).year())).font(IgniteTypography.pageTitle).tracking(-0.3)
+            Text(start.formatted(.dateTime.month(.wide).year())).font(.title3.weight(.semibold)).tracking(-0.3)
                 .lineLimit(1).minimumScaleFactor(0.85)
+            Spacer(minLength: 8)
             Button { jumpToToday() } label: { Text("Today").font(.caption.weight(.semibold)).padding(.horizontal, 8).frame(minHeight: 28).foregroundStyle(ReferenceStyle.orange).background(ReferenceStyle.raised, in: RoundedRectangle(cornerRadius: 6)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(ReferenceStyle.line)).frame(minHeight: 44) }
                 .buttonStyle(StudyQuietButtonStyle()).accessibilityLabel("Jump to today")
         }
@@ -119,16 +132,16 @@ struct FocusWeekView: View {
     private var headerActions: some View {
         HStack(spacing: 2) {
             Button { searching.toggle(); if !searching { query = "" } } label: { calendarIcon("magnifyingglass") }.accessibilityLabel("Search events")
-            Button { showingOptions.toggle() } label: { calendarIcon("ellipsis") }.accessibilityLabel("Calendar options and imports").accessibilityValue(showingOptions ? "Expanded" : "Collapsed")
+            Button { showingOptions.toggle() } label: { calendarIcon("slider.horizontal.3") }.accessibilityLabel("Calendar options and imports").accessibilityValue(showingOptions ? "Expanded" : "Collapsed")
             Button { adding = true } label: { calendarIcon("plus", primary: true) }.accessibilityLabel("Add event or study goal on selected date")
             if !embedded { ReferenceCloseButton { dismiss() } }
         }.buttonStyle(StudyQuietButtonStyle())
     }
     private func calendarIcon(_ symbol: String, primary: Bool = false) -> some View {
         Image(systemName: symbol).font(.system(size: 16, weight: .medium))
-            .foregroundStyle(primary ? Color(red: 0.020, green: 0.180, blue: 0.086) : .white.opacity(0.9))
-            .frame(width: 36, height: 36).background(primary ? ReferenceStyle.orange : ReferenceStyle.sheet, in: Circle())
-            .overlay(Circle().strokeBorder(primary ? .clear : ReferenceStyle.line))
+            .foregroundStyle(primary ? ReferenceStyle.inverse : ReferenceStyle.text.opacity(0.9))
+            .frame(width: 34, height: 34).background(primary ? ReferenceStyle.text : ReferenceStyle.raised.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(primary ? .clear : ReferenceStyle.line.opacity(0.5)))
             .frame(width: 44, height: 44).contentShape(Rectangle())
     }
     private var optionsPanel: some View {
@@ -141,7 +154,6 @@ struct FocusWeekView: View {
                 option("Screenshot import", icon: "text.viewfinder", color: .cyan) { screenshotImport = true }
                 option("Weekly review", icon: "chart.bar", color: ReferenceStyle.orange) { review = true }
             }
-            calendarFilters.padding(.horizontal, -20)
             Toggle("Show session blocks", isOn: $showStudy).font(.subheadline).tint(ReferenceStyle.orange)
             HStack {
                 Button("Hour-by-hour view") { hourly = true }
@@ -165,8 +177,8 @@ struct FocusWeekView: View {
             HStack(spacing: 6) { if let color { Circle().fill(color).frame(width: 6, height: 6) }; Text(name).font(.caption.weight(.medium)) }
                 .padding(.horizontal, 12).frame(minHeight: 44)
                 .foregroundStyle(selected ? ReferenceStyle.orange : ReferenceStyle.muted)
-                .background(selected ? ReferenceStyle.orange.opacity(0.12) : ReferenceStyle.sheet, in: Capsule())
-                .overlay(Capsule().strokeBorder(ReferenceStyle.line))
+                .background(selected ? ReferenceStyle.raised : .clear, in: RoundedRectangle(cornerRadius: 9))
+                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(selected ? ReferenceStyle.line : .clear))
         }.buttonStyle(StudyQuietButtonStyle()).accessibilityAddTraits(selected ? .isSelected : [])
     }
     private func dayRow(_ date: Date) -> some View {
@@ -183,7 +195,7 @@ struct FocusWeekView: View {
                         Text(date.formatted(.dateTime.weekday(.abbreviated))).font(.caption.weight(.semibold))
                         Text(date.formatted(.dateTime.day())).font(.title3.weight(.semibold))
                     }.frame(width: 44).frame(minHeight: 60)
-                        .foregroundStyle(sameDay(date, selected) ? Color.black : sameDay(date, Date()) ? ReferenceStyle.orange : Color.white.opacity(0.85))
+                        .foregroundStyle(sameDay(date, selected) ? ReferenceStyle.onAccent : sameDay(date, Date()) ? ReferenceStyle.orange : ReferenceStyle.text.opacity(0.85))
                         .background(sameDay(date, selected) ? ReferenceStyle.orange : .clear, in: RoundedRectangle(cornerRadius: 14))
                 }.buttonStyle(StudyQuietButtonStyle()).accessibilityLabel("Select " + date.formatted(date: .complete, time: .omitted))
                     .accessibilityAddTraits(sameDay(date, selected) ? .isSelected : [])
@@ -192,10 +204,10 @@ struct FocusWeekView: View {
                     HStack(spacing: 10) {
                         GeometryReader { geometry in
                             ZStack(alignment: .leading) {
-                                Capsule().fill(.white.opacity(0.13))
-                                Capsule().fill(reserve > 0 ? ReferenceStyle.orange : .white.opacity(0.5))
+                                Capsule().fill(ReferenceStyle.text.opacity(0.13))
+                                Capsule().fill(reserve > 0 ? ReferenceStyle.orange : ReferenceStyle.text.opacity(0.5))
                                     .frame(width: geometry.size.width * CGFloat(min(logged + scheduled, max(1, capacity))) / CGFloat(max(1, capacity)))
-                                if logged > 0 { Capsule().fill(.white.opacity(0.9)).frame(width: geometry.size.width * CGFloat(min(logged, max(1, capacity))) / CGFloat(max(1, capacity))) }
+                                if logged > 0 { Capsule().fill(ReferenceStyle.text.opacity(0.9)).frame(width: geometry.size.width * CGFloat(min(logged, max(1, capacity))) / CGFloat(max(1, capacity))) }
                             }
                         }.frame(width: 80, height: 5)
                         Text((sameDay(date, Date()) ? "\(logged) done, \(scheduled) left" : "\(scheduled) of \(capacity) min") + (reserve > 0 ? ", uses Reserve" : ""))
@@ -244,7 +256,9 @@ struct FocusWeekView: View {
         return dates
     }
     private var monthGrid: some View {
-        VStack(spacing: 12) {
+        let dates = monthDates
+        let eventsByDay = Dictionary(grouping: visibleEvents, by: { dayStart($0.date) })
+        return VStack(spacing: 12) {
             dateNavigation
             if textSize.isAccessibilitySize { DatePicker("Choose date", selection: $selected, displayedComponents: .date) }
             else {
@@ -252,13 +266,13 @@ struct FocusWeekView: View {
                 let first = Calendar.current.firstWeekday - 1
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7), spacing: 8) {
                     ForEach(0..<7, id: \.self) { index in Text(symbols[(index + first) % 7]).font(.caption2).foregroundStyle(ReferenceStyle.muted).frame(maxWidth: .infinity) }
-                    ForEach(monthDates.indices, id: \.self) { index in
-                        if let date = monthDates[index] {
+                    ForEach(dates.indices, id: \.self) { index in
+                        if let date = dates[index] {
                             Button { selected = date } label: {
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(date.formatted(.dateTime.day())).font(.caption.weight(.medium)).foregroundStyle(sameDay(date, selected) ? .black : .white)
+                                    Text(date.formatted(.dateTime.day())).font(.caption.weight(.medium)).foregroundStyle(sameDay(date, selected) ? ReferenceStyle.onAccent : ReferenceStyle.text)
                                         .frame(width: 24, height: 24).background(sameDay(date, selected) ? ReferenceStyle.orange : .clear, in: Circle())
-                                    let events = visibleEvents.filter { sameDay($0.date, date) }
+                                    let events = eventsByDay[date] ?? []
                                     ForEach(events.prefix(2)) { event in
                                         Text(event.title).font(.caption2.weight(.medium)).lineLimit(1).padding(.horizontal, 2).frame(maxWidth: .infinity, alignment: .leading)
                                             .foregroundStyle(store.schoolClass(event.classID)?.color.ink ?? .white).background(store.color(event.classID), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
@@ -277,7 +291,9 @@ struct FocusWeekView: View {
     private var selectedDayDetails: some View {
         let events = visibleEvents.filter { sameDay($0.date, selected) }.sorted { $0.date < $1.date }
         let blocks = showStudy ? visibleBlocks.filter { sameDay($0.date, selected) } : []
-        let times = Array(Set(events.map(\.date) + blocks.map(\.date))).sorted()
+        let eventsByTime = Dictionary(grouping: events, by: \.date)
+        let blocksByTime = Dictionary(grouping: blocks, by: \.date)
+        let times = Set(eventsByTime.keys).union(blocksByTime.keys).sorted()
         return VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -287,12 +303,12 @@ struct FocusWeekView: View {
                 Spacer()
                 Button { adding = true } label: { Image(systemName: "plus").frame(width: 44, height: 44) }.foregroundStyle(ReferenceStyle.orange).accessibilityLabel("Add item on selected day")
             }
-            if times.isEmpty { Text("Nothing scheduled. Add a deadline or event to this day.").font(.subheadline).foregroundStyle(ReferenceStyle.muted).studyListCard() }
+            if times.isEmpty { Label("No events. Room for a fresh start.", systemImage: "calendar").font(.subheadline).foregroundStyle(ReferenceStyle.muted).studyListCard() }
             ForEach(times, id: \.self) { time in
                 HStack(alignment: .top, spacing: 12) {
-                    Text(ReferenceStyle.time(time)).font(.caption2).monospacedDigit().foregroundStyle(ReferenceStyle.muted).frame(width: 52, alignment: .trailing).padding(.top, 12)
+                    Text(ReferenceStyle.time(time)).font(.caption2).monospacedDigit().foregroundStyle(ReferenceStyle.muted).frame(width: 60, alignment: .leading).padding(.top, 12)
                     VStack(alignment: .leading, spacing: 12) {
-                        ForEach(events.filter { $0.date == time }) { event in
+                        ForEach(eventsByTime[time] ?? []) { event in
                             Button { editing = event } label: {
                                 VStack(alignment: .leading, spacing: 9) {
                                     Text(event.title).font(.subheadline.weight(.semibold)).studyItemTitle(lines: 4)
@@ -302,11 +318,11 @@ struct FocusWeekView: View {
                             }.buttonStyle(StudyQuietButtonStyle()).studyScrollSafeTap()
                                 .referenceSwipeDelete(event.title, message: "Removes this event and its study records.", enabled: store.data.focus == nil, surface: ReferenceStyle.sheet) { store.deleteEvent(event.id); store.replan() }
                         }
-                        ForEach(blocks.filter { $0.date == time }) { block in
+                        ForEach(blocksByTime[time] ?? []) { block in
                             Button { if store.data.focus == nil { store.startTimer(block) }; store.presentFocusTimer = store.data.focus != nil } label: {
                                 VStack(alignment: .leading, spacing: 9) {
                                     HStack(alignment: .top, spacing: 8) {
-                                        Text("PLANNED").font(.caption2.weight(.bold)).padding(.horizontal, 5).padding(.vertical, 3).foregroundStyle(.black).background(ReferenceStyle.orange, in: RoundedRectangle(cornerRadius: 4))
+                                        Text("Study").font(.caption2.weight(.medium)).padding(.horizontal, 7).padding(.vertical, 4).foregroundStyle(ReferenceStyle.orange).background(ReferenceStyle.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 5))
                                         Text(store.event(block.eventID).map { store.className($0.classID) } ?? "Study").font(.caption.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                                         Spacer(minLength: 0)
                                         Text(minutesLabel(block.minutes)).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(ReferenceStyle.orange).fixedSize()
@@ -356,7 +372,7 @@ struct FocusWeekView: View {
                         Text(date.formatted(.dateTime.weekday(.abbreviated))).font(.caption2)
                         Text(date.formatted(.dateTime.day())).font(.subheadline.weight(.semibold))
                     }.frame(maxWidth: .infinity, minHeight: 52)
-                        .foregroundStyle(active ? ReferenceStyle.orange : .white.opacity(0.85))
+                        .foregroundStyle(active ? ReferenceStyle.orange : ReferenceStyle.text.opacity(0.85))
                         .background(active ? ReferenceStyle.orange.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 10))
                         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(active ? ReferenceStyle.orange : .clear))
                         .contentShape(Rectangle())
@@ -364,13 +380,6 @@ struct FocusWeekView: View {
             }
         }
         .accessibilityElement(children: .contain)
-    }
-    private var lastWeekSummary: String {
-        let last = dayAdding(-7, to: dayStart(Date()))
-        let recorded = store.data.records.filter { $0.date >= last && $0.date < dayStart(Date()) }.reduce(0) { $0 + $1.minutes }
-        let planned = (store.data.dailySnapshots ?? []).filter { $0.date >= last && $0.date < dayStart(Date()) }.reduce(0) { $0 + $1.plannedMinutes }
-        let finished = store.data.events.filter { event in event.kind == .assignment && event.assignmentDone && event.assignmentCompletedAt.map { $0 >= last && $0 < dayStart(Date()) } == true }.count
-        return "Last week \(minutesLabel(recorded))" + (planned > 0 ? " of \(minutesLabel(planned)) planned" : " recorded") + ", \(finished) assignments done."
     }
     private func move(_ amount: Int) {
         start = monthMode ? Calendar.current.date(byAdding: .month, value: amount, to: monthStart) ?? start : dayAdding(amount * 7, to: start)

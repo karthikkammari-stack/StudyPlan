@@ -30,19 +30,19 @@ struct ReferencePlanView: View {
             VStack(spacing: 0) {
                 VStack(spacing: 0) {
                 HStack {
-                    Text(section == 3 ? "Settings" : "Plan").font(IgniteTypography.pageTitle).tracking(-0.4)
+                    IgnitePageHeading(title: section == 3 ? "Settings" : "Plan", subtitle: section == 3 ? "Make Ignite yours" : "Time for what matters", symbol: section == 3 ? "gearshape" : "slider.horizontal.3")
                     Spacer()
                     if section != 3 {
-                        Button { settingsOpen = true } label: { Label("Settings", systemImage: "gearshape").font(.caption.weight(.semibold)).frame(minHeight: 44) }.accessibilityLabel("Settings")
+                        Button { settingsOpen = true } label: { Image(systemName: "gearshape").font(.system(size: 18)).frame(width: 44, height: 44).background(ReferenceStyle.raised.opacity(0.5), in: RoundedRectangle(cornerRadius: 12)) }.accessibilityLabel("Settings")
                     }
                     if !embedded { ReferenceCloseButton { dismiss() } }
-                }.padding(.leading, 20).padding(.trailing, 12).padding(.top, 8)
+                }.padding(.leading, 20).padding(.trailing, 12).padding(.top, 18)
                 if section != 3 {
                 IgniteViewPicker(title: "Plan section", options: [("Availability", 0), ("Calendars", 1), ("Progress", 2)], selection: $section)
                     .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 14)
                 }
                 }.padding(.bottom, section == 3 ? 12 : 0)
-                    .padding(.top, 4).padding(.bottom, 16)
+                    .padding(.top, 0).padding(.bottom, 8)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
                         switch section {
@@ -57,6 +57,7 @@ struct ReferencePlanView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(ReferenceStyle.canvas)
                 .referencePageSurface(ReferenceStyle.canvas)
+                .preferredColorScheme(IgniteAppearance.shared.scheme)
                 .toolbarBackground(.hidden, for: .navigationBar)
                 .toolbar(.hidden, for: .navigationBar).buttonStyle(.plain)
                 .onAppear { budget = store.data.weeklyMinutes[weekday] }
@@ -91,7 +92,7 @@ struct ReferencePlanView: View {
         }
     }
     private var availability: some View {
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: 20) {
             if !store.plan().warnings.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Plan notes").font(.headline)
@@ -189,7 +190,7 @@ struct ReferencePlanView: View {
     }
     private var calendars: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack { Text("Your calendars").font(.headline); Spacer(); Button { newClass = true } label: { Label("Add", systemImage: "plus").font(.subheadline) }.foregroundStyle(ReferenceStyle.orange).frame(minHeight: 44) }
+            HStack { Text("Calendars").font(.headline); Spacer(); Button { newClass = true } label: { Label("Add", systemImage: "plus").font(.subheadline) }.foregroundStyle(ReferenceStyle.orange).frame(minHeight: 44) }
             Text("Classes, clubs, and personal plans.").font(.caption).foregroundStyle(ReferenceStyle.muted)
             ForEach(store.data.classes) { item in
                 HStack(spacing: 12) {
@@ -210,7 +211,7 @@ struct ReferencePlanView: View {
     @State private var classDeadline: SchoolClass?
     private var progress: some View {
         VStack(alignment: .leading, spacing: 22) {
-            Text("Study history").font(.headline)
+            Text("Overview").font(.headline)
             let start = Calendar.current.dateInterval(of: .weekOfYear, for: Date())?.start ?? dayStart(Date())
             let records = store.data.records.filter { $0.date >= start && $0.date < dayAdding(7, to: start) }
             HStack(alignment: .top, spacing: 12) {
@@ -230,9 +231,10 @@ struct ReferencePlanView: View {
                 Text("Profile").font(.caption.weight(.semibold)).foregroundStyle(ReferenceStyle.muted)
                 TextField("Your name", text: $profileName).textContentType(.givenName).padding(14).background(ReferenceStyle.raised, in: RoundedRectangle(cornerRadius: 10))
             }
+            IgniteAppearanceSettings()
             ReferenceFormSection("Account & connections") {
                 settingsRow("Accounts & connections", icon: "person.crop.circle", utility: .accounts)
-                settingsRow("School platform", icon: "school", utility: .schoolPlatform)
+                settingsRow("School platform", icon: "graduationcap.fill", utility: .schoolPlatform)
                 settingsRow("Canvas calendar", icon: "calendar", utility: .canvas)
                 settingsRow("Google Classroom", icon: "graduationcap", utility: .classroom)
                 settingsRow("Google Calendar", icon: "calendar.badge.clock", utility: .googleCalendar)
@@ -245,15 +247,15 @@ struct ReferencePlanView: View {
                 settingsRow("App walkthrough", icon: "play.rectangle", utility: .walkthrough)
                 settingsRow("Privacy policy", icon: "hand.raised", utility: .privacy)
                 Link(destination: URL(string: "mailto:karthikkammari5@gmail.com?subject=Ignite%20Support")!) {
-                    HStack { Image(systemName: "envelope").frame(width: 30); Text("Contact support"); Spacer(); Image(systemName: "arrow.up.right").font(.caption) }.font(.subheadline).frame(maxWidth: .infinity, minHeight: 52).contentShape(Rectangle())
-                }.foregroundStyle(.white.opacity(0.85))
+                    HStack { Image(systemName: "envelope").frame(width: 30); Text("Contact support"); Spacer(); Image(systemName: "arrow.up.right").font(.caption) }.font(.subheadline).frame(maxWidth: .infinity, minHeight: 50).contentShape(Rectangle())
+                }.foregroundStyle(ReferenceStyle.text.opacity(0.85))
                 Text("karthikkammari5@gmail.com").font(.caption).foregroundStyle(ReferenceStyle.muted).textSelection(.enabled)
             }
             Text("Ignite").font(.caption).foregroundStyle(ReferenceStyle.muted)
         }
     }
     private func settingsRow(_ title: String, icon: String, utility value: PlanUtility) -> some View {
-        Button { utility = value } label: { HStack { Image(systemName: icon).frame(width: 30, height: 30).foregroundStyle(ReferenceStyle.orange); Text(title); Spacer(); Image(systemName: "chevron.right").font(.caption).foregroundStyle(ReferenceStyle.muted) }.font(.subheadline).frame(maxWidth: .infinity, minHeight: 52).contentShape(Rectangle()) }.buttonStyle(.plain)
+        Button { utility = value } label: { HStack { Image(systemName: icon).font(.system(size: 16)).frame(width: 34, height: 34).foregroundStyle(ReferenceStyle.muted).background(ReferenceStyle.raised.opacity(0.65), in: RoundedRectangle(cornerRadius: 9)); Text(title).font(.subheadline.weight(.medium)); Spacer(); Image(systemName: "chevron.right").font(.caption).foregroundStyle(ReferenceStyle.muted) }.font(.subheadline).frame(maxWidth: .infinity, minHeight: 50).contentShape(Rectangle()) }.buttonStyle(.plain)
     }
     private func saveWindows(_ value: [StudyWindow]) { store.setWeeklyWindows(weekday, windows: value); store.replan() }
     @ViewBuilder private func utilityView(_ value: PlanUtility) -> some View {

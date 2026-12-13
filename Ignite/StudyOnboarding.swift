@@ -71,7 +71,7 @@ struct StudyLaunchView: View {
             case .signIn: StudyWelcomeView()
             case .planSetup:
                 VStack(spacing: 0) {
-                    Text("Make it yours").font(.title2.weight(.semibold)).padding(.top, 24)
+                    Text("Your workspace").font(.title.weight(.bold)).padding(.top, 24)
                     StudyAccountView()
                 }
             case .schoolSetup:
@@ -96,8 +96,8 @@ struct StudyLaunchView: View {
             case .app: ContentView()
             }
         }
-        .background(ReferenceStyle.canvas).foregroundStyle(.white.opacity(0.92))
-        .preferredColorScheme(.dark).buttonStyle(.plain).tint(ReferenceStyle.orange)
+        .background(ReferenceStyle.canvas).foregroundStyle(ReferenceStyle.text.opacity(0.92))
+        .preferredColorScheme(IgniteAppearance.shared.scheme).buttonStyle(.plain).tint(ReferenceStyle.orange)
         .task { account.start() }
         .onChange(of: account.accountIdentifier) { _, id in
             if let id, UserDefaults.standard.bool(forKey: StudyLaunchPolicy.completionKey(accountID: id)) {
@@ -110,7 +110,7 @@ struct StudyLaunchView: View {
 
 private struct StudyWelcomeMark: View {
     var body: some View {
-        Image("IgniteMintBrand").resizable().scaledToFit()
+        Image(IgniteAppearance.shared.theme.brandImage).resizable().scaledToFit()
             .clipShape(RoundedRectangle(cornerRadius: 12)).accessibilityHidden(true)
     }
 }
@@ -127,19 +127,19 @@ private struct StudyWelcomeView: View {
                         StudyWelcomeMark().frame(width: 44, height: 44)
                         Text("Ignite").font(.headline)
                         Spacer()
-                        Text("YOUR TIME, RECLAIMED").font(.caption2.weight(.semibold)).tracking(1.1).foregroundStyle(ReferenceStyle.muted)
+                        Text("Study workspace").font(.caption).foregroundStyle(ReferenceStyle.muted)
                     }.padding(.top, 18)
                     VStack(alignment: .leading, spacing: 14) {
-                        Text("Your week.\nA little more room.")
-                            .font(.system(.largeTitle, design: .default, weight: .semibold)).tracking(-1.2)
+                        Text("Your school day,\norganized.")
+                            .font(.system(.largeTitle, design: .default, weight: .bold)).tracking(-1.2)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text("Less time figuring out what’s next. More time making progress.")
+                        Text("Deadlines, study sessions, and tasks. Together.")
                             .font(.body).foregroundStyle(ReferenceStyle.muted).fixedSize(horizontal: false, vertical: true)
                     }
                     StudyTourPreview(kind: .today).frame(maxWidth: 440).frame(maxWidth: .infinity)
                     HStack(alignment: .top, spacing: 12) {
                         Image(systemName: "lock.shield").font(.title3).foregroundStyle(ReferenceStyle.orange)
-                        Text("One account for your calendars, tasks, and progress—wherever you study.")
+                        Text("Your calendars, tasks, and progress stay together.")
                             .font(.subheadline).foregroundStyle(ReferenceStyle.muted).fixedSize(horizontal: false, vertical: true)
                     }
                 }.padding(.horizontal, 24).padding(.bottom, 24)
@@ -187,7 +187,7 @@ private struct StudyTourStep {
         .init(kind: .deletion, eyebrow: "Keep it tidy", title: "Deleting items", detail: "Swipe left on calendars, events, tasks, study windows, or recorded time to reveal Delete. Confirm before removing an item. Completing a task keeps a history; deleting removes it.", tip: "Swipe right or tap a revealed row to close Delete. Opening an editor or changing tabs also closes it. Deleted Canvas events stay hidden from automatic imports. Select one in manual review if you want to restore it."),
         .init(kind: .availability, eyebrow: "Make the plan fit you", title: "Daily availability", detail: "Set each day’s study budget up to 24 hours, then add Focus, Light, Reserve, or Unavailable windows. Change one date when your usual routine doesn’t fit.", tip: "Focus is preferred. Light allows up to 20 minutes per day. Reserve helps when a goal won’t otherwise fit; Unavailable blocks study. Use the wheels or Type exact minutes, or choose a flexible daily budget."),
         .init(kind: .replan, eyebrow: "Life happens", title: "Replanning unfinished study", detail: "Open Plan → Availability to replan from now, study less today, or preview a new schedule. Recorded time stays saved. Unfinished goals move into free time; Plan notes explains any minutes that cannot fit before the deadline.", tip: "Each test or quiz keeps its own remaining goal: recorded minutes reduce that goal, and unfinished work is redistributed before its deadline. A running session anchors later sessions. Review Plan notes if your available time cannot fit everything."),
-        .init(kind: .timer, eyebrow: "One session at a time", title: "Using the timer", detail: "Start a deadline session or choose Study a class for general practice without an event. General minutes count toward your daily budget and history, not a specific test goal. The timer continues when the screen locks and stops at its planned goal.", tip: "Pause, resume, finish and save, or discard from the timer. Swipe down to close the timer without stopping your session. Use the running-session bar on any tab to return. Type minutes to record work manually. Lock Screen Live Activity controls are available on supported devices; iOS may require unlocking for some actions."),
+        .init(kind: .timer, eyebrow: "One session at a time", title: "Using the timer", detail: "Start a deadline session or choose Study a class for general practice without an event. General minutes count toward your daily budget and history; choose goals in the session editor to credit them too. The timer continues when the screen locks and stops at its planned goal.", tip: "Pause, resume, finish and save, or discard from the timer. Swipe down to close the timer without stopping your session. Use the running-session bar on any tab to return. Type minutes to record work manually. Lock Screen Live Activity controls are available on supported devices; iOS may require unlocking for some actions."),
         .init(kind: .generalStudy, eyebrow: "Practice, on your terms", title: "General class study", detail: "Choose Study a class on Today, select a calendar, and set a session length. General study uses the same pause, resume, save, widget, and Lock Screen controls as deadline sessions.", tip: "These minutes appear in your class history and use your daily budget. Optionally select assignments, quizzes, or tests for that class to split saved minutes toward their goals. Each minute is counted once; extra time stays as general study. Plan → Progress keeps recorded time and undo together."),
         .init(kind: .imports, eyebrow: "Less typing", title: "Canvas importing", detail: "Connect Canvas once. Ignite checks for new events on opening and every minute while open; iOS controls background checks. Already imported events are skipped automatically; use manual review to update them. Matching courses use your existing calendars, unmatched coursework shares Canvas, and clubs use Extracurriculars. Import reviews use quick switches and a separate detail editor. Screenshots can also be scanned and reviewed.", tip: "Import immediately, including date-only events. Reviewing dates and times is optional for coursework. Tap Review for types, times, or goals; the switch includes or excludes an item. Feed descriptions appear in Edit event when available. This is feed syncing, not instant push."),
         .init(kind: .imports, eyebrow: "Capture from a screenshot", title: "Screenshot importing", detail: "Use Calendar’s import menu for Google Classroom (Google permission required), Canvas, or screenshots. Classroom imports are reviewed manually, skip turned-in work, and exclude items without deadlines. Use Tasks’ capture menu to select a screenshot. Review the extracted text, event type, calendar, and dates before saving. Online interpretation uses the AI connection and sends the selected extracted text rather than the image.", tip: "Canvas uses your private calendar feed link from Settings → Canvas calendar. Keep it private. Review imported dates, study goals, and readiness; a calendar feed does not guarantee a full list of topics to study."),
@@ -197,7 +197,7 @@ private struct StudyTourStep {
         .init(kind: .review, eyebrow: "Progress you can see", title: "Progress and recorded time", detail: "Open Plan → Progress for Weekly review, Study-time insights, and Sessions & recorded time. Compare planned and recorded work. Use what actually happened to make the next week more realistic.", tip: "Sessions & recorded time lists planned sessions and saved work, including class-only practice. Undo incorrect records. Study-time insights suggests a daily budget from recorded history; review and apply it to selected days."),
         .init(kind: .notifications, eyebrow: "A reminder that helps", title: "Daily reminders", detail: "Choose your daily reminder time in Settings → Notifications. Include a task preview, then touch and hold a reminder to expand its plan card and actions. View today’s plan or snooze for 15 minutes.", tip: "Tap a reminder to open Today; touch and hold for the themed plan card, View today’s plan, and Snooze. Send a preview to test it. Allow Lock Screen and banners in iPhone Settings; Focus, Silent mode, and preview settings affect delivery."),
         .init(kind: .timer, eyebrow: "Outside the app", title: "Widgets and Lock Screen", detail: "Touch and hold your iPhone Home Screen, choose Edit → Add Widget, then find Ignite. The widget shows your next task, remaining daily study minutes, and assignments due or overdue. Start a session in the app to show its Live Activity on the Lock Screen when supported and enabled.", tip: "Widgets refresh on iOS’s schedule. Open Ignite after changing your plan to refresh its shared summary. The timer uses elapsed time, so locking the screen does not lose your session."),
-        .init(kind: .settings, eyebrow: "You’re in control", title: "Accounts and settings", detail: "Your Apple or Google sign-in normally restores when you reopen the app. Manage your account, private sync, Canvas and AI connections, privacy, and support in Settings. Every settings row is tappable across its whole width. Your plan also saves on this iPhone.", tip: "Use Accounts & connections to sign out or delete your account and synced plan. Privacy policy explains data use; Contact support opens email. The tour appears on the first visit and can be replayed from Settings → App walkthrough. Sign-out or revoked access may require signing in again.")
+        .init(kind: .settings, eyebrow: "You’re in control", title: "Accounts and settings", detail: "Your Apple or Google sign-in normally restores when you reopen the app. Manage your account, private sync, Canvas and AI connections, privacy, and support in Settings. Every settings row is tappable across its whole width. Your plan also saves on this iPhone. Appearance offers Light, Dark, or System mode and four color themes with matching app icons.", tip: "Use Accounts & connections to sign out or delete your account and synced plan. Privacy policy explains data use; Contact support opens email. The tour appears on the first visit and can be replayed from Settings → App walkthrough. Sign-out or revoked access may require signing in again.")
     ]
 }
 
@@ -209,9 +209,17 @@ private struct StudyTourChapter {
         .init(title: "Today", detail: "Today shows what’s next. Start a session, or study any class at your own pace.", kinds: [.today, .navigation, .timer, .generalStudy]),
         .init(title: "Tasks and calendar", detail: "Keep deadlines in Calendar and quick to-dos in Tasks. Connect your school calendar to bring dates in.", kinds: [.calendar, .imports, .deadlines, .checklist, .deletion]),
         .init(title: "Availability", detail: "Choose when you’re free and how much to study. Your remaining work adjusts when life changes.", kinds: [.availability, .readiness, .replan, .review]),
-        .init(title: "Assistant", detail: "Type or speak to plan your week. Review proposed changes before applying them. The full guide is always in Settings.", kinds: [.assistant, .notifications, .settings])
+        .init(title: "Assistant", detail: "Type or speak to plan your week. Review proposed changes before applying them. Find the full guide in Settings.", kinds: [.assistant, .notifications, .settings])
     ]
-    var topics: [StudyTourStep] { StudyTourStep.all.filter { kinds.contains($0.kind) } }
+    var topics: [StudyTourStep] { kinds.flatMap { kind in StudyTourStep.all.filter { $0.kind == kind } } }
+    var helpTitle: String {
+        switch kinds.first {
+        case .today: "Sessions, timers, and recorded time"
+        case .calendar: "Deadlines, imports, and checklists"
+        case .availability: "Budgets, readiness, and replanning"
+        default: "Commands, setup, and privacy"
+        }
+    }
 }
 
 private struct StudyFeatureGuide: View {
@@ -232,7 +240,41 @@ private struct StudyFeatureGuide: View {
                 .scrollContentBackground(.hidden).background(ReferenceStyle.canvas)
                 .navigationTitle("App guide").navigationBarTitleDisplayMode(.inline)
                 .referenceReadHeader("App guide", close: { dismiss() })
-        }.tint(ReferenceStyle.orange).preferredColorScheme(.dark).buttonStyle(.plain)
+        }.tint(ReferenceStyle.orange).preferredColorScheme(IgniteAppearance.shared.scheme).buttonStyle(.plain)
+    }
+}
+
+private enum StudyTourHelp: Identifiable {
+    case all, chapter(Int)
+    var id: String {
+        switch self {
+        case .all: "all"
+        case .chapter(let index): "chapter-\(index)"
+        }
+    }
+}
+
+/// Optional task-specific instructions, kept outside the short introduction.
+private struct StudyChapterHelp: View {
+    let chapter: StudyTourChapter
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 24) {
+                    ForEach(Array(chapter.topics.enumerated()), id: \.offset) { index, topic in
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(topic.title).font(.headline).accessibilityAddTraits(.isHeader)
+                            Text(topic.detail).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                            Text(topic.tip).font(.subheadline).foregroundStyle(ReferenceStyle.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if index < chapter.topics.count - 1 { Divider() }
+                    }
+                }.padding(24)
+            }.background(ReferenceStyle.canvas).foregroundStyle(ReferenceStyle.text)
+                .referenceReadHeader(chapter.title + " guide") { dismiss() }
+        }.preferredColorScheme(IgniteAppearance.shared.scheme)
     }
 }
 
@@ -240,7 +282,7 @@ struct StudyWalkthroughView: View {
     let onComplete: () -> Void
     private let resumeKey: String?
     @State private var index: Int
-    @State private var guide = false
+    @State private var help: StudyTourHelp?
     @AccessibilityFocusState private var titleFocused: Bool
     init(resumeKey: String? = nil, onComplete: @escaping () -> Void) {
         self.resumeKey = resumeKey
@@ -253,20 +295,28 @@ struct StudyWalkthroughView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Button("App guide") { guide = true }.buttonStyle(ReferenceSecondaryButtonStyle())
+                Button("App guide") { help = .all }.buttonStyle(ReferenceSecondaryButtonStyle())
                 Spacer(minLength: 8)
                 Button("Skip", action: onComplete)
                     .buttonStyle(ReferenceSecondaryButtonStyle()).frame(minHeight: 44)
             }.padding(.horizontal, 24).padding(.top, 8)
             ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 18) {
                     StudyTourPreview(kind: step.kinds[0]).id(index)
                         .frame(maxWidth: 440).frame(maxWidth: .infinity)
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(step.title).font(.title2.weight(.semibold))
+                        Text(step.title).font(.system(.largeTitle, weight: .bold)).tracking(-0.8)
                             .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader).accessibilityFocused($titleFocused)
-                        Text(step.detail).font(.body).foregroundStyle(.white.opacity(0.7))
+                        Text(step.detail).font(.body).foregroundStyle(ReferenceStyle.muted)
                             .fixedSize(horizontal: false, vertical: true)
+                        Button { help = .chapter(index) } label: {
+                            HStack(spacing: 10) {
+                                Text(step.helpTitle).font(.subheadline.weight(.medium)).multilineTextAlignment(.leading)
+                                Spacer(minLength: 8)
+                                Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                            }.foregroundStyle(ReferenceStyle.text).frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityHint("Opens detailed instructions for this topic")
                     }
 
                 }.padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 24)
@@ -278,7 +328,7 @@ struct StudyWalkthroughView: View {
                     Spacer()
                     HStack(spacing: 5) {
                         ForEach(StudyTourChapter.all.indices, id: \.self) { dot in
-                            Capsule().fill(dot == index ? ReferenceStyle.orange : .white.opacity(0.15))
+                            Capsule().fill(dot == index ? ReferenceStyle.orange : ReferenceStyle.line)
                                 .frame(width: dot == index ? 18 : 5, height: 5)
                         }
                     }.accessibilityHidden(true)
@@ -297,9 +347,14 @@ struct StudyWalkthroughView: View {
                 }
             }.padding(.horizontal, 24).padding(.top, 14).padding(.bottom, 12).background(ReferenceStyle.canvas)
         }
-        .background(ReferenceStyle.canvas).foregroundStyle(.white.opacity(0.92)).preferredColorScheme(.dark).buttonStyle(.plain)
+        .background(ReferenceStyle.canvas).foregroundStyle(ReferenceStyle.text.opacity(0.92)).preferredColorScheme(IgniteAppearance.shared.scheme).buttonStyle(.plain)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: index)
-        .sheet(isPresented: $guide) { StudyFeatureGuide() }
+        .sheet(item: $help) { destination in
+            switch destination {
+            case .all: StudyFeatureGuide()
+            case .chapter(let chapter): StudyChapterHelp(chapter: StudyTourChapter.all[chapter])
+            }
+        }
         .onChange(of: index) { _, value in
             if let resumeKey { UserDefaults.standard.set(value, forKey: resumeKey) }
             titleFocused = true
@@ -318,9 +373,9 @@ private struct StudyTourPreview: View {
     private var animate: Bool { !reduceMotion && scenePhase == .active }
     var body: some View {
         VStack(alignment: .leading, spacing: 17) {
-            content.contentTransition(.opacity).frame(maxWidth: .infinity, minHeight: 205, alignment: .topLeading)
-        }.padding(20).background(ReferenceStyle.sheet, in: RoundedRectangle(cornerRadius: 26))
-            .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(.white.opacity(0.08)))
+            content.contentTransition(.opacity).frame(maxWidth: .infinity, minHeight: 165, alignment: .topLeading)
+        }.padding(20).background(ReferenceStyle.sheet, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(ReferenceStyle.line.opacity(0.65)))
             .accessibilityElement(children: .ignore).accessibilityLabel("Animated preview of " + kind.rawValue)
             .task(id: animate) {
                 guard animate else { active = false; return }
@@ -400,7 +455,7 @@ private struct StudyTourPreview: View {
             VStack(alignment: .leading, spacing: 16) {
                 miniHeader("Swipe left to tidy up", symbol: "hand.draw")
                 ZStack(alignment: .trailing) {
-                    Label("Delete", systemImage: "trash").font(.caption.bold()).foregroundStyle(.white).padding(16).background(.red.opacity(0.7), in: RoundedRectangle(cornerRadius: 12))
+                    Label("Delete", systemImage: "trash").font(.caption.bold()).foregroundStyle(ReferenceStyle.text).padding(16).background(.red.opacity(0.7), in: RoundedRectangle(cornerRadius: 12))
                     row("Old assignment", symbol: "doc.text", trailing: "›").padding(16)
                         .background(ReferenceStyle.raised, in: RoundedRectangle(cornerRadius: 12)).offset(x: active ? -90 : 0)
                 }.clipped()

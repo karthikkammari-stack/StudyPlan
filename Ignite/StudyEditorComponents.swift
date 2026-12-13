@@ -11,14 +11,14 @@ struct ReferenceForm<Content: View>: View {
                 LazyVStack(alignment: .leading, spacing: 16) { content }
                     .frame(maxWidth: .infinity, alignment: .leading).padding(20)
             } else {
-                VStack(alignment: .leading, spacing: 28) { content }
+                VStack(alignment: .leading, spacing: 24) { content }
                     .frame(maxWidth: .infinity, alignment: .leading).padding(20)
             }
         }.scrollDismissesKeyboard(.interactively).scrollContentBackground(.hidden)
             .pickerStyle(.menu).datePickerStyle(.compact).textFieldStyle(.plain)
             .font(.subheadline).background(ReferenceStyle.canvas)
-            .foregroundStyle(.white.opacity(0.9)).tint(ReferenceStyle.orange)
-            .buttonStyle(ReferenceFormActionStyle()).disclosureGroupStyle(ReferenceDisclosureStyle()).preferredColorScheme(.dark).buttonStyle(.plain)
+            .foregroundStyle(ReferenceStyle.text.opacity(0.9)).tint(ReferenceStyle.orange)
+            .buttonStyle(ReferenceFormActionStyle()).disclosureGroupStyle(ReferenceDisclosureStyle()).preferredColorScheme(IgniteAppearance.shared.scheme).buttonStyle(.plain)
             .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -35,11 +35,11 @@ struct ReferenceFormSection<Content: View>: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let header { header.font(.subheadline.weight(.semibold)).foregroundStyle(ReferenceStyle.muted) }
+            if let header { header.font(.caption.weight(.semibold)).foregroundStyle(ReferenceStyle.muted) }
             VStack(alignment: .leading, spacing: 16) { content }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(16)
                 .background(ReferenceStyle.sheet, in: RoundedRectangle(cornerRadius: 12))
-                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(ReferenceStyle.line.opacity(0.3)))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(ReferenceStyle.line.opacity(0.65)))
             if let footer { footer.font(.caption).foregroundStyle(ReferenceStyle.muted).fixedSize(horizontal: false, vertical: true) }
         }
     }
@@ -61,18 +61,18 @@ struct ReferenceEditorScreen<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                ReferenceCloseButton { dismiss() }.accessibilityLabel(dismissTitle)
+                Button(dismissTitle) { dismiss() }.font(.subheadline).foregroundStyle(ReferenceStyle.muted).frame(minHeight: 44)
                 Spacer()
-                Text(title).font(.headline.weight(.semibold)).multilineTextAlignment(.center)
-                Spacer()
-                Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
-            }.padding(.horizontal, 20).padding(.top, 8)
+                Image(systemName: "square.and.pencil").foregroundStyle(ReferenceStyle.muted).accessibilityHidden(true)
+            }.padding(.horizontal, 24).padding(.top, 8)
+            HStack { Text(title).font(.system(.title, weight: .bold)).tracking(-0.6); Spacer(minLength: 0) }
+                .padding(.horizontal, 24).padding(.top, 4).padding(.bottom, 12)
             ReferenceForm(lazyContent: lazyContent, content: content)
             Button(action: action) { Text(actionTitle).frame(maxWidth: .infinity) }
                 .buttonStyle(ReferencePrimaryButton()).disabled(!canSave).opacity(canSave ? 1 : 0.4)
                 .padding(.horizontal, 20).padding(.vertical, 14).background(ReferenceStyle.canvas)
-        }.background(ReferenceStyle.canvas).foregroundStyle(.white.opacity(0.9))
-            .tint(ReferenceStyle.orange).buttonStyle(.plain).preferredColorScheme(.dark).buttonStyle(.plain)
+        }.background(ReferenceStyle.canvas).foregroundStyle(ReferenceStyle.text.opacity(0.9))
+            .tint(ReferenceStyle.orange).buttonStyle(.plain).preferredColorScheme(IgniteAppearance.shared.scheme).buttonStyle(.plain)
             .toolbar(.hidden, for: .navigationBar)
             .onAppear { StudySwipeCoordinator.shared.beginEditor(swipeEditorID) }
             .onDisappear { StudySwipeCoordinator.shared.endEditor(swipeEditorID) }
@@ -96,7 +96,7 @@ struct ReferenceReadHeader: ViewModifier {
         content.toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .top, spacing: 0) {
                 HStack(spacing: 12) {
-                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.9))
+                    Text(title).font(.headline.weight(.semibold)).foregroundStyle(ReferenceStyle.text.opacity(0.9))
                     Spacer()
                     ReferenceCloseButton(action: close)
                 }.padding(.leading, 22).padding(.trailing, 14).padding(.top, 8).padding(.bottom, 6)
@@ -114,10 +114,10 @@ extension View {
 struct ReferenceSecondaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.caption.weight(.semibold)).foregroundStyle(ReferenceStyle.orange)
-            .padding(.horizontal, 12).frame(minHeight: 36)
-            .background(ReferenceStyle.raised.opacity(configuration.isPressed ? 0.7 : 1), in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(ReferenceStyle.line.opacity(0.3)))
+        configuration.label.font(.caption.weight(.medium)).foregroundStyle(ReferenceStyle.text)
+            .padding(.horizontal, 12).frame(minHeight: 44)
+            .background(ReferenceStyle.raised.opacity(configuration.isPressed ? 0.7 : 1), in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(ReferenceStyle.line.opacity(0.3)))
             .opacity(enabled ? 1 : 0.4)
     }
 }
@@ -165,7 +165,7 @@ struct ReferenceGuideDisclosure<Content: View>: View {
             } label: {
                 HStack(spacing: 12) {
                     Text(title).underline(false).font(.subheadline.weight(.medium))
-                        .foregroundStyle(.white.opacity(0.92))
+                        .foregroundStyle(ReferenceStyle.text.opacity(0.92))
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     Image(systemName: "chevron.down").font(.caption.weight(.semibold))

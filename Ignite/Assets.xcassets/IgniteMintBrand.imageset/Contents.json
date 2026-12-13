@@ -1,8 +1,18 @@
 {
   "images": [
     {
-      "filename": "IgniteMintBrand.png",
+      "filename": "Light.png",
       "idiom": "universal"
+    },
+    {
+      "filename": "IgniteMintBrand.png",
+      "idiom": "universal",
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ]
     }
   ],
   "info": {

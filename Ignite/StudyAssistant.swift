@@ -281,7 +281,7 @@ struct StudyAssistantView: View {
                     .onChange(of: confirm) { _, _ in withAnimation { proxy.scrollTo("bottom", anchor: .bottom) } }
                 }
                 composer
-            }.background(ReferenceStyle.canvas).foregroundStyle(.white.opacity(0.88))
+            }.background(ReferenceStyle.canvas).foregroundStyle(ReferenceStyle.text.opacity(0.88))
             .toolbar(.hidden, for: .navigationBar)
             .buttonStyle(.plain)
             .onChange(of: speech.transcript) { _, value in text = value }
@@ -372,17 +372,17 @@ struct StudyAssistantView: View {
                 }
                 Rectangle().fill(ReferenceStyle.line).frame(height: 1)
                 ForEach(budgetConsequences(date: date, minutes: minutes), id: \.self) { value in
-                    HStack(alignment: .top, spacing: 10) { Image(systemName: "arrow.turn.down.right").font(.caption).foregroundStyle(ReferenceStyle.muted); Text(value).font(.caption).foregroundStyle(.white.opacity(0.7)).fixedSize(horizontal: false, vertical: true) }
+                    HStack(alignment: .top, spacing: 10) { Image(systemName: "arrow.turn.down.right").font(.caption).foregroundStyle(ReferenceStyle.muted); Text(value).font(.caption).foregroundStyle(ReferenceStyle.text.opacity(0.7)).fixedSize(horizontal: false, vertical: true) }
                 }
             } else {
-                Text(pendingText).font(.subheadline).foregroundStyle(.white.opacity(0.7)).fixedSize(horizontal: false, vertical: true)
+                Text(pendingText).font(.subheadline).foregroundStyle(ReferenceStyle.text.opacity(0.7)).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 16) {
                 Button("Apply") { confirm = false; apply() }.buttonStyle(ReferencePrimaryButton())
                 Button("Not now") { pending = nil; confirm = false; reply("Nothing changed.") }.font(.subheadline).foregroundStyle(ReferenceStyle.muted).frame(minHeight: 44)
             }
-        }.padding(18).background(ReferenceStyle.sheet, in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(ReferenceStyle.orange.opacity(0.4)))
+        }.padding(18).background(ReferenceStyle.sheet, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(ReferenceStyle.line))
     }
     private func budgetConsequences(date: Date, minutes: Int) -> [String] {
         guard store.data.focus == nil else { return ["Submit your active timer before changing availability."] }

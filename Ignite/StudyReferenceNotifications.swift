@@ -134,7 +134,7 @@ struct ReferenceNotificationSettings: View {
                     Toggle("Remind me daily", isOn: Binding(get: { enabled }, set: { value in Task { await setEnabled(value) } })).disabled(busy)
                     DatePicker("Reminder time", selection: time, displayedComponents: .hourAndMinute)
                     Toggle("Include task preview", isOn: $showTasks)
-                    Text("Touch and hold the notification to see its plan card and actions: View today’s plan or Remind me in 15 minutes. Your iPhone’s Show Previews setting controls what appears while locked.")
+                    StudyFeatureExplanation("Touch and hold the notification to see its plan card and actions: View today’s plan or Remind me in 15 minutes.", detail: "Touch and hold the notification to see its plan card and actions: View today’s plan or Remind me in 15 minutes. Your iPhone’s Show Previews setting controls what appears while locked.")
                         .font(.caption).foregroundStyle(ReferenceStyle.muted)
                 }
                 ReferenceFormSection {
@@ -148,7 +148,7 @@ struct ReferenceNotificationSettings: View {
                 ReferenceFormSection("Notification preview") {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 8) {
-                            Image("IgniteMintBrand").resizable().scaledToFit().frame(width: 24, height: 24).clipShape(RoundedRectangle(cornerRadius: 6))
+                            Image(IgniteAppearance.shared.theme.brandImage).resizable().scaledToFit().frame(width: 24, height: 24).clipShape(RoundedRectangle(cornerRadius: 6))
                             Text("Ignite · " + clockDate(minute, on: Date()).formatted(date: .omitted, time: .shortened)).font(.caption).foregroundStyle(ReferenceStyle.orange)
                         }
                         Text("Your study plan").font(.headline)
@@ -165,13 +165,13 @@ struct ReferenceNotificationSettings: View {
                         Label("Sounds are turned off for Ignite. Enable Sounds in iPhone notification settings.", systemImage: "speaker.slash.fill")
                             .font(.subheadline).foregroundStyle(ReferenceStyle.orange)
                     }
-                    Text("For an audible alert, turn Silent mode off, raise Ringtone and Alerts volume in Sounds & Haptics, and check Focus. Notifications respect these iPhone controls, even when sounds are allowed below.")
+                    StudyFeatureExplanation("For an audible alert, turn Silent mode off, raise Ringtone and Alerts volume in Sounds & Haptics, and check Focus.", detail: "For an audible alert, turn Silent mode off, raise Ringtone and Alerts volume in Sounds & Haptics, and check Focus. Notifications respect these iPhone controls, even when sounds are allowed below.")
                         .font(.caption).foregroundStyle(ReferenceStyle.muted)
                     Button { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } } label: {
                         Label("Open iPhone Settings", systemImage: "arrow.up.right").frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     }
                 } header: { Text("Delivery") } footer: {
-                    Text("Uses your device’s local time. Task previews are prepared for the next 30 days and refreshed when you open Ignite or change your plan. Open the app periodically to keep them current. Focus and notification settings may affect delivery.")
+                    StudyFeatureExplanation("Uses your device’s local time.", detail: "Uses your device’s local time. Task previews are prepared for the next 30 days and refreshed when you open Ignite or change your plan. Open the app periodically to keep them current. Focus and notification settings may affect delivery.")
                 }
             }
             .task { await refreshPermission(); await reschedule() }
@@ -264,21 +264,22 @@ struct ReferenceNotificationSettings: View {
             let height = CGFloat(visible.isEmpty ? 340 : 200 + visible.count * 100)
             let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
             let image = UIGraphicsImageRenderer(size: CGSize(width: 720, height: height), format: format).image { context in
-                UIColor(red: 0.071, green: 0.078, blue: 0.090, alpha: 1).setFill()
+                UIColor(red: 0.090, green: 0.086, blue: 0.082, alpha: 1).setFill()
                 context.fill(CGRect(x: 0, y: 0, width: 720, height: height))
-                let peach = UIColor(red: 0.220, green: 0.882, blue: 0.627, alpha: 1)
-                let muted = UIColor(red: 0.65, green: 0.70, blue: 0.72, alpha: 1)
+                let accent = IgniteAppearance.shared.theme.rgb
+                let peach = UIColor(red: accent.0, green: accent.1, blue: accent.2, alpha: 1)
+                let muted = UIColor(red: 0.66, green: 0.64, blue: 0.60, alpha: 1)
                 func text(_ string: String, _ rect: CGRect, _ font: UIFont, _ color: UIColor, alignment: NSTextAlignment = .left) {
                     let paragraph = NSMutableParagraphStyle(); paragraph.lineBreakMode = .byTruncatingTail; paragraph.alignment = alignment
                     (string as NSString).draw(in: rect, withAttributes: [.font: font, .foregroundColor: color, .paragraphStyle: paragraph])
                 }
-                if let logo = UIImage(named: "IgniteMintBrand") {
+                if let logo = UIImage(named: IgniteAppearance.shared.theme.brandImage) {
                     context.cgContext.saveGState()
                     UIBezierPath(roundedRect: CGRect(x: 626, y: 30, width: 58, height: 58), cornerRadius: 15).addClip()
                     logo.draw(in: CGRect(x: 626, y: 30, width: 58, height: 58))
                     context.cgContext.restoreGState()
                 }
-                text("TODAY, WITH A PLAN", CGRect(x: 32, y: 28, width: 570, height: 28), .systemFont(ofSize: 17, weight: .semibold), peach)
+                text("TODAY", CGRect(x: 32, y: 28, width: 570, height: 28), .systemFont(ofSize: 17, weight: .semibold), peach)
                 text(date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()), CGRect(x: 32, y: 62, width: 580, height: 44), .systemFont(ofSize: 32, weight: .bold), .white)
                 let studyMinutes = sessions.reduce(0) { $0 + data.blockRemaining($1) }
                 text("\(rows.count) items  ·  \(studyMinutes) min planned", CGRect(x: 32, y: 108, width: 650, height: 28), .systemFont(ofSize: 18, weight: .medium), muted)
@@ -288,7 +289,7 @@ struct ReferenceNotificationSettings: View {
                 }
                 for (index, row) in visible.enumerated() {
                     let y = CGFloat(154 + index * 100)
-                    UIColor(red: 0.137, green: 0.157, blue: 0.196, alpha: 1).setFill()
+                    UIColor(red: 0.173, green: 0.165, blue: 0.153, alpha: 1).setFill()
                     UIBezierPath(roundedRect: CGRect(x: 28, y: y, width: 664, height: 86), cornerRadius: 20).fill()
                     row.color.setFill()
                     UIBezierPath(roundedRect: CGRect(x: 28, y: y + 17, width: 4, height: 52), cornerRadius: 2).fill()
